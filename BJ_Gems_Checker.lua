@@ -1,145 +1,239 @@
 
--- ==========================================
--- BJ GEMS CHECKER
+-- ==============================================
+-- BJ GEMS CHECKER AUTO
 -- Bothax Creative PS
--- GUI + Blackjack Score + Bet + Position
--- ==========================================
+-- Automatic Gems Scanner
+-- ==============================================
 
 local BJ = {
-    left = {score = 0, bet = 0},
-    right = {score = 0, bet = 0},
-    target = 21,
     visible = true,
-    positions = {
-        left = {bet = nil, hit = {}},
-        right = {bet = nil, hit = {}}
-    }
+    autoScan = true,
+    initialized = false,
+
+    target = 21,
+
+    gemsID = 112,
+
+    left = {
+        score = 0,
+        bet = 0,
+        centerX = nil
+    },
+
+    right = {
+        score = 0,
+        bet = 0,
+        centerX = nil
+    },
+
+    seen = {}
 }
 
-local GEM_VALUES = {
-    yellow = 1,
-    blue = 5,
-    red = 10,
-    green = 50,
-    purple = 100
-}
+-- ==============================================
+-- UTILITIES
+-- ==============================================
 
 local function msg(text)
     LogToConsole("`6[BJ] `w" .. tostring(text))
 end
 
-local function trim(s)
-    return tostring(s or ""):match("^%s*(.-)%s*$")
-end
-
-local function validSide(side)
-    side = string.lower(tostring(side or ""))
-    return side == "left" or side == "right"
-end
-
-local function getPosition()
+local function getPlayerTile()
     if type(GetLocal) ~= "function" then
         return nil
     end
 
     local ok, player = pcall(GetLocal)
+
     if not ok or not player or not player.pos then
         return nil
     end
 
-    return {
-        x = math.floor(player.pos.x / 32),
-        y = math.floor(player.pos.y / 32)
-    }
+    return math.floor(player.pos.x / 32)
 end
 
-local function saveBetPosition(side)
-    if not validSide(side) then return end
+local function inArea(x, center)
+    if center == nil then
+        return false
+    end
 
-    local pos = getPosition()
-    if not pos then
-        msg("Tidak dapat membaca posisi player.")
+    return x >= center - 1 and x <= center + 1
+end
+
+local function getOwner(x)
+    local left = inArea(x, BJ.left.centerX)
+    local right = inArea(x, BJ.right.centerX)
+
+    if left and right then
+        return nil
+    end
+
+    if left then
+        return "left"
+    end
+
+    if right then
+        return "right"
+    end
+
+    return nil
+end
+
+-- ==============================================
+-- SET AREA
+-- ==============================================
+
+local function setArea(side)
+    local x = getPlayerTile()
+
+    if not x then
+        msg("Gagal membaca posisi player.")
         return
     end
 
-    BJ.positions[side].bet = pos
-    msg("Bet position " .. side .. ": " .. pos.x .. ", " .. pos.y)
+    if side == "left" then
+        BJ.left.centerX = x
+        msg("LEFT AREA SET: X " .. (x - 1) .. " - " .. (x + 1))
+
+    elseif side == "right" then
+        BJ.right.centerX = x
+        msg("RIGHT AREA SET: X " .. (x - 1) .. " - " .. (x + 1))
+    end
 end
 
-local function saveHitPosition(side, slot)
-    if not validSide(side) then return end
+-- ==============================================
+-- SCAN GEMS
+-- ==============================================
 
-    slot = tonumber(slot)
-    if not slot or slot < 1 or slot > 3 then return end
-
-    local pos = getPosition()
-    if not pos then
-        msg("Tidak dapat membaca posisi player.")
+local function scanGems()
+    if not BJ.autoScan then
         return
     end
 
-    BJ.positions[side].hit[slot] = pos
-    msg("Hit " .. slot .. " " .. side .. ": " .. pos.x .. ", " .. pos.y)
-end
+    if type(GetObjectList) ~= "function" then
+        return
+    end
 
-local function showPosition()
-    for _, side in ipairs({"left", "right"}) do
-        local bet = BJ.positions[side].bet
+    local ok, objects = pcall(GetObjectList)
 
-        if bet then
-            msg(side .. " BET: " .. bet.x .. ", " .. bet.y)
-        else
-            msg(side .. " BET: belum diatur")
+    if not ok or type(objects) ~= "table" then
+        return
+    end
+
+    -- Baseline: jangan hitung objek yang sudah ada
+    -- saat script pertama kali dijalankan.
+    if not BJ.initialized then
+        for _, obj in pairs(objects) do
+            if tonumber(obj.id) == BJ.gemsID and obj.oid ~= nil then
+                BJ.seen[tostring(obj.oid)] = true
+            end
         end
 
-        for i = 1, 3 do
-            local hit = BJ.positions[side].hit[i]
-            if hit then
-                msg(side .. " HIT " .. i .. ": " .. hit.x .. ", " .. hit.y)
-            else
-                msg(side .. " HIT " .. i .. ": belum diatur")
+        BJ.initialized = true
+        msg("Scanner siap. Menunggu Gems baru.")
+        return
+    end
+
+    for _, obj in pairs(objects) do
+        if tonumber(obj.id) == BJ.gemsID
+        and obj.oid ~= nil
+        and obj.pos ~= nil then
+
+            local oid = tostring(obj.oid)
+
+            if not BJ.seen[oid] then
+                -- Tandai terlebih dahulu agar tidak terhitung ulang.
+                BJ.seen[oid] = true
+
+                local amount = tonumber(obj.amount) or 0
+                local x = math.floor(obj.pos.x / 32)
+
+                local owner = getOwner(x)
+
+                if amount > 0 and owner then
+                    BJ[owner].score =
+                        BJ[owner].score + amount
+
+                    msg(
+                        string.upper(owner) ..
+                        " +" .. amount ..
+                        " | SCORE: " .. BJ[owner].score ..
+                        " | X: " .. x ..
+                        " | OID: " .. oid
+                    )
+
+                elseif amount > 0 then
+                    msg(
+                        "Gems di luar area pemain: X=" ..
+                        x .. " AMOUNT=" .. amount
+                    )
+                end
             end
         end
     end
 end
 
-local function addScore(side, gem, amount)
-    if not validSide(side) then
-        msg("Side harus left atau right.")
-        return
-    end
+-- ==============================================
+-- GAME FUNCTIONS
+-- ==============================================
 
-    gem = string.lower(tostring(gem or ""))
+local function addManual(side, amount)
     amount = tonumber(amount)
 
-    if not GEM_VALUES[gem] then
-        msg("Gem tidak dikenal.")
+    if (side ~= "left" and side ~= "right")
+    or not amount or amount <= 0 then
         return
     end
 
-    if not amount or amount < 0 then
-        msg("Jumlah tidak valid.")
-        return
-    end
+    BJ[side].score = BJ[side].score + amount
 
-    local value = GEM_VALUES[gem] * amount
-    BJ[side].score = BJ[side].score + value
-
-    msg(side .. " +" .. value .. " Gems | Score: " .. BJ[side].score)
+    msg(
+        string.upper(side) ..
+        " MANUAL +" .. amount ..
+        " | SCORE: " .. BJ[side].score
+    )
 end
 
-local function clearBets()
+local function resetScore()
+    BJ.left.score = 0
+    BJ.right.score = 0
+    msg("Score berhasil di-reset.")
+end
+
+local function resetBets()
     BJ.left.bet = 0
     BJ.right.bet = 0
-    msg("Semua bet dibersihkan.")
+    msg("Bet berhasil di-reset.")
 end
 
-local function getResult()
+local function resetAreas()
+    BJ.left.centerX = nil
+    BJ.right.centerX = nil
+
+    msg("Area Left dan Right dihapus.")
+end
+
+local function resetAll()
+    BJ.left.score = 0
+    BJ.right.score = 0
+
+    BJ.left.bet = 0
+    BJ.right.bet = 0
+
+    BJ.left.centerX = nil
+    BJ.right.centerX = nil
+
+    BJ.seen = {}
+    BJ.initialized = false
+
+    msg("Game dan area berhasil di-reset.")
+end
+
+local function result()
     local l = BJ.left.score
     local r = BJ.right.score
 
     if l > BJ.target and r > BJ.target then
-        return "DRAW - KEDUANYA BUST"
+        return "BOTH BUST"
     elseif l > BJ.target then
         return "RIGHT WIN"
     elseif r > BJ.target then
@@ -154,251 +248,165 @@ local function getResult()
 end
 
 local function payout(side)
-    if not validSide(side) then
-        msg("Gunakan left atau right.")
-        return
-    end
-
     local total = BJ.left.bet + BJ.right.bet
     local tax = math.floor(total * 0.05)
     local net = total - tax
 
-    msg("Total pot: " .. total)
-    msg("Tax 5%: " .. tax)
-    msg("Net payout: " .. net)
-    msg("Pemenang: " .. side)
+    msg("TOTAL POT: " .. total)
+    msg("TAX 5%: " .. tax)
+    msg("NET: " .. net)
+    msg("WINNER: " .. tostring(side))
 end
 
-local function resetGame()
-    BJ.left.score = 0
-    BJ.right.score = 0
-    BJ.left.bet = 0
-    BJ.right.bet = 0
-    msg("Game berhasil di-reset.")
-end
-
-local function resetPositions()
-    BJ.positions.left.bet = nil
-    BJ.positions.right.bet = nil
-    BJ.positions.left.hit = {}
-    BJ.positions.right.hit = {}
-    msg("Semua posisi di-reset.")
-end
-
-local function menu()
-    msg("===== BJ GEMS CHECKER =====")
-    msg("/add left yellow 5")
-    msg("/add right purple 2")
-    msg("/bet left 100")
-    msg("/bet right 100")
-    msg("/betall 100")
-    msg("/clearbet")
-    msg("/score")
-    msg("/result")
-    msg("/payout left")
-    msg("/payout right")
-    msg("/setbetpos left")
-    msg("/sethitpos left 1")
-    msg("/showpos")
-    msg("/resetpos")
-    msg("/reset")
-end
-
-local function command(input)
-    input = trim(input)
-    local args = {}
-
-    for word in input:gmatch("%S+") do
-        table.insert(args, word)
-    end
-
-    local cmd = string.lower(args[1] or "")
-
-    if cmd == "/menu" then
-        menu()
-
-    elseif cmd == "/add" then
-        addScore(args[2], args[3], args[4])
-
-    elseif cmd == "/bet" then
-        local side = string.lower(args[2] or "")
-        local amount = tonumber(args[3])
-
-        if validSide(side) and amount and amount >= 0 then
-            BJ[side].bet = amount
-            msg("Bet " .. side .. " = " .. amount)
-        else
-            msg("Format: /bet left 100")
-        end
-
-    elseif cmd == "/betall" then
-        local amount = tonumber(args[2])
-        if amount and amount >= 0 then
-            BJ.left.bet = amount
-            BJ.right.bet = amount
-            msg("Bet kedua sisi = " .. amount)
-        else
-            msg("Format: /betall 100")
-        end
-
-    elseif cmd == "/clearbet" then
-        clearBets()
-
-    elseif cmd == "/score" then
-        msg("LEFT SCORE: " .. BJ.left.score)
-        msg("RIGHT SCORE: " .. BJ.right.score)
-
-    elseif cmd == "/result" then
-        msg("RESULT: " .. getResult())
-
-    elseif cmd == "/payout" then
-        payout(args[2])
-
-    elseif cmd == "/setbetpos" then
-        saveBetPosition(args[2])
-
-    elseif cmd == "/sethitpos" then
-        saveHitPosition(args[2], args[3])
-
-    elseif cmd == "/showpos" then
-        showPosition()
-
-    elseif cmd == "/resetpos" then
-        resetPositions()
-
-    elseif cmd == "/reset" then
-        resetGame()
-
-    else
-        msg("Command tidak dikenal. Ketik /menu")
-    end
-end
-
--- ==========================================
+-- ==============================================
 -- GUI
--- ==========================================
+-- ==============================================
 
-AddHook("draw", "BJ_GEMS_CHECKER_GUI", function()
-    if not BJ.visible then return end
+AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
 
-    if ImGui.Begin("BJ GEMS CHECKER") then
-        ImGui.Text("BLACKJACK GEMS TRACKER")
+    -- Scan dijalankan setiap frame.
+    scanGems()
+
+    if not BJ.visible then
+        return
+    end
+
+    if ImGui.Begin("BJ GEMS CHECKER AUTO") then
+
+        ImGui.Text("AUTOMATIC GEMS TRACKER")
         ImGui.Separator()
 
-        ImGui.Text("LEFT SCORE: " .. BJ.left.score)
-        ImGui.Text("LEFT BET: " .. BJ.left.bet)
+        ImGui.Text("GEMS ITEM ID: 112")
+        ImGui.Text("AMOUNT = GEMS VALUE")
 
-        if ImGui.Button("LEFT +1 YELLOW") then
-            addScore("left", "yellow", 1)
+        if BJ.autoScan then
+            ImGui.Text("AUTO SCAN: ON")
+        else
+            ImGui.Text("AUTO SCAN: OFF")
         end
 
-        if ImGui.Button("LEFT +1 BLUE") then
-            addScore("left", "blue", 1)
-        end
-
-        if ImGui.Button("LEFT +1 RED") then
-            addScore("left", "red", 1)
-        end
-
-        if ImGui.Button("LEFT +1 GREEN") then
-            addScore("left", "green", 1)
-        end
-
-        if ImGui.Button("LEFT +1 PURPLE") then
-            addScore("left", "purple", 1)
-        end
-
-        ImGui.Separator()
-
-        ImGui.Text("RIGHT SCORE: " .. BJ.right.score)
-        ImGui.Text("RIGHT BET: " .. BJ.right.bet)
-
-        if ImGui.Button("RIGHT +1 YELLOW") then
-            addScore("right", "yellow", 1)
-        end
-
-        if ImGui.Button("RIGHT +1 BLUE") then
-            addScore("right", "blue", 1)
-        end
-
-        if ImGui.Button("RIGHT +1 RED") then
-            addScore("right", "red", 1)
-        end
-
-        if ImGui.Button("RIGHT +1 GREEN") then
-            addScore("right", "green", 1)
-        end
-
-        if ImGui.Button("RIGHT +1 PURPLE") then
-            addScore("right", "purple", 1)
+        if ImGui.Button("TOGGLE AUTO SCAN") then
+            BJ.autoScan = not BJ.autoScan
+            msg("AUTO SCAN: " .. tostring(BJ.autoScan))
         end
 
         ImGui.Separator()
-        ImGui.Text("TARGET: " .. BJ.target)
-        ImGui.Text("RESULT: " .. getResult())
+
+        ImGui.Text("PLAYER 1 - LEFT")
+        ImGui.Text("SCORE: " .. BJ.left.score)
+
+        if BJ.left.centerX then
+            ImGui.Text(
+                "AREA X: " ..
+                (BJ.left.centerX - 1) ..
+                " - " ..
+                (BJ.left.centerX + 1)
+            )
+        else
+            ImGui.Text("AREA: NOT SET")
+        end
+
+        if ImGui.Button("SET LEFT AREA") then
+            setArea("left")
+        end
+
+        if ImGui.Button("LEFT +1") then
+            addManual("left", 1)
+        end
+
+        if ImGui.Button("LEFT +5") then
+            addManual("left", 5)
+        end
+
+        if ImGui.Button("LEFT +10") then
+            addManual("left", 10)
+        end
+
+        ImGui.Separator()
+
+        ImGui.Text("PLAYER 2 - RIGHT")
+        ImGui.Text("SCORE: " .. BJ.right.score)
+
+        if BJ.right.centerX then
+            ImGui.Text(
+                "AREA X: " ..
+                (BJ.right.centerX - 1) ..
+                " - " ..
+                (BJ.right.centerX + 1)
+            )
+        else
+            ImGui.Text("AREA: NOT SET")
+        end
+
+        if ImGui.Button("SET RIGHT AREA") then
+            setArea("right")
+        end
+
+        if ImGui.Button("RIGHT +1") then
+            addManual("right", 1)
+        end
+
+        if ImGui.Button("RIGHT +5") then
+            addManual("right", 5)
+        end
+
+        if ImGui.Button("RIGHT +10") then
+            addManual("right", 10)
+        end
+
+        ImGui.Separator()
+
+        ImGui.Text("BLACKJACK TARGET: 21")
+        ImGui.Text("RESULT: " .. result())
 
         if ImGui.Button("CHECK RESULT") then
-            msg("RESULT: " .. getResult())
-        end
-
-        if ImGui.Button("SHOW SCORE") then
-            msg("LEFT: " .. BJ.left.score .. " | RIGHT: " .. BJ.right.score)
-        end
-
-        if ImGui.Button("SHOW POSITIONS") then
-            showPosition()
-        end
-
-        ImGui.Separator()
-        ImGui.Text("POSITION SETUP")
-
-        if ImGui.Button("SET BET LEFT") then
-            saveBetPosition("left")
-        end
-
-        if ImGui.Button("SET BET RIGHT") then
-            saveBetPosition("right")
-        end
-
-        if ImGui.Button("SET LEFT HIT 1") then
-            saveHitPosition("left", 1)
-        end
-
-        if ImGui.Button("SET LEFT HIT 2") then
-            saveHitPosition("left", 2)
-        end
-
-        if ImGui.Button("SET LEFT HIT 3") then
-            saveHitPosition("left", 3)
-        end
-
-        if ImGui.Button("SET RIGHT HIT 1") then
-            saveHitPosition("right", 1)
-        end
-
-        if ImGui.Button("SET RIGHT HIT 2") then
-            saveHitPosition("right", 2)
-        end
-
-        if ImGui.Button("SET RIGHT HIT 3") then
-            saveHitPosition("right", 3)
+            msg("RESULT: " .. result())
         end
 
         ImGui.Separator()
 
-        if ImGui.Button("CLEAR BETS") then
-            clearBets()
+        ImGui.Text("BET SETTINGS")
+
+        if ImGui.Button("LEFT BET +100") then
+            BJ.left.bet = BJ.left.bet + 100
         end
 
-        if ImGui.Button("RESET POSITIONS") then
-            resetPositions()
+        if ImGui.Button("RIGHT BET +100") then
+            BJ.right.bet = BJ.right.bet + 100
         end
 
-        if ImGui.Button("RESET GAME") then
-            resetGame()
+        ImGui.Text("LEFT BET: " .. BJ.left.bet)
+        ImGui.Text("RIGHT BET: " .. BJ.right.bet)
+
+        if ImGui.Button("PAYOUT LEFT") then
+            payout("LEFT")
         end
 
-        if ImGui.Button("HIDE UI (F1)") then
+        if ImGui.Button("PAYOUT RIGHT") then
+            payout("RIGHT")
+        end
+
+        ImGui.Separator()
+
+        if ImGui.Button("RESET SCORE") then
+            resetScore()
+        end
+
+        if ImGui.Button("RESET BET") then
+            resetBets()
+        end
+
+        if ImGui.Button("RESET AREA") then
+            resetAreas()
+        end
+
+        if ImGui.Button("RESET ALL") then
+            resetAll()
+        end
+
+        ImGui.Separator()
+
+        if ImGui.Button("HIDE GUI - F1") then
             BJ.visible = false
         end
     end
@@ -406,41 +414,24 @@ AddHook("draw", "BJ_GEMS_CHECKER_GUI", function()
     ImGui.End()
 end)
 
--- ==========================================
--- CHAT COMMAND HOOK
--- ==========================================
+-- ==============================================
+-- KEYBOARD F1
+-- ==============================================
 
-AddHook("OnSendPacket", "BJ_GEMS_COMMAND", function(packetType, packet)
-    if type(packet) ~= "string" then
-        return false
-    end
-
-    local text = packet:match("text|([^|\r\n]*)")
-
-    if text then
-        text = trim(text)
-
-        if text:sub(1, 1) == "/" then
-            command(text)
-            return true
-        end
-    end
-
-    return false
-end)
-
--- ==========================================
--- KEYBOARD
--- ==========================================
-
-AddHook("input", "BJ_GEMS_TOGGLE", function(key)
+AddHook("input", "BJ_GEMS_F1", function(key)
     if key == 112 then
         BJ.visible = not BJ.visible
         return true
     end
+
     return false
 end)
 
-msg("BJ GEMS CHECKER berhasil dimuat!")
-msg("Tekan F1 untuk hide/show UI.")
-msg("Ketik /menu untuk melihat command.")
+-- ==============================================
+-- START
+-- ==============================================
+
+msg("BJ GEMS CHECKER AUTO LOADED!")
+msg("Set LEFT dan RIGHT area sebelum bermain.")
+msg("Set area dari tile tengah untuk cakupan 3 tile.")
+msg("F1 = HIDE / SHOW GUI.")
