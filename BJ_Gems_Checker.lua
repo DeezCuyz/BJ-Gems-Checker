@@ -391,20 +391,34 @@ local function startPayout(side)
         "DESTINATION: X=" ..
         location.x .. " Y=" .. location.y
     )
-    msg("MENJALANKAN FINDPATH...")
+    msg("MENJALANKAN FINDPATH DELAY 100...")
     msg("==========================")
 
+    -- FINDPATH DIAGNOSTIC
     local ok, pathResult = pcall(
         FindPath,
         location.x,
-        location.y
+        location.y,
+        100
     )
 
-    if not ok or pathResult == false then
+    if not ok then
         BJ.payoutPending = nil
-        msg("GAGAL MENJALANKAN FINDPATH.")
+
+        msg("ERROR FINDPATH: " .. tostring(pathResult))
         return
     end
+
+    if pathResult == false then
+        BJ.payoutPending = nil
+
+        msg("FINDPATH FALSE: JALUR TIDAK DITEMUKAN.")
+        msg("PERIKSA KOORDINAT DAN JALUR KE TUJUAN.")
+        return
+    end
+
+    msg("FINDPATH DIPANGGIL.")
+    msg("MENUNGGU PLAYER SAMPAI KE TUJUAN...")
 end
 
 -- ==============================================
@@ -417,7 +431,6 @@ local function processPayout()
 
     BJ.payoutFrames = BJ.payoutFrames + 1
 
-    -- Timeout agar tidak menunggu selamanya.
     if BJ.payoutFrames > 600 then
         BJ.payoutPending = nil
         msg("PAYOUT TIMEOUT. PERIKSA POSISI PLAYER.")
@@ -429,7 +442,6 @@ local function processPayout()
 
     if not pos then return end
 
-    -- Tunggu sampai karakter berada di tile tujuan.
     if pos.x ~= pending.location.x
     or pos.y ~= pending.location.y then
         return
@@ -464,16 +476,15 @@ local function processPayout()
         "item_drop|" .. BJ.dlID .. "|\n" ..
         "item_count|" .. pending.amount
 
-    local ok = pcall(SendPacket, 2, packet)
+    local ok, packetError = pcall(SendPacket, 2, packet)
 
     if not ok then
         BJ.payoutPending = nil
-        msg("GAGAL MENGIRIM PERINTAH DROP.")
+        msg("GAGAL MENGIRIM PERINTAH DROP: " .. tostring(packetError))
         return
     end
 
-    -- Ini hanya menandai packet telah dikirim,
-    -- bukan bukti server menerima drop.
+    -- Packet terkirim belum berarti server mengonfirmasi drop.
     BJ.payoutDone = true
     BJ.payoutPending = nil
 
@@ -493,6 +504,7 @@ local function resetScore()
     BJ.initialized = false
     BJ.payoutDone = false
     BJ.payoutPending = nil
+    BJ.payoutFrames = 0
 
     msg("SCORE RESET.")
 end
@@ -501,6 +513,7 @@ local function resetBets()
     BJ.totalBet = 0
     BJ.payoutDone = false
     BJ.payoutPending = nil
+    BJ.payoutFrames = 0
 
     msg("TOTAL BET RESET.")
 end
@@ -617,7 +630,6 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
 
         ImGui.Separator()
 
-        -- PAYOUT LOCATION
         ImGui.Text("PAYOUT LOCATION SETTINGS")
 
         if BJ.payoutLeft then
@@ -650,7 +662,6 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
 
         ImGui.Separator()
 
-        -- BET SETTINGS
         ImGui.Text("BET SETTINGS")
 
         if ImGui.Button("+1 DL") then
