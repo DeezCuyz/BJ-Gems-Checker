@@ -566,8 +566,36 @@ local function startTakeBet()
 end
 
 -- ==========================================================
+-- AUTO RESET SCORE FUNCTION
+-- ==========================================================
+
+local function autoResetScores()
+    BJ.left.score = 0
+    BJ.right.score = 0
+
+    BJ.seen = {}
+
+    -- MARK CURRENT FLOOR GEMS AS ALREADY SEEN
+    local objects = GetObjectList()
+
+    if objects then
+        for _, obj in pairs(objects) do
+            if tonumber(obj.id) == BJ.gemsID and obj.oid then
+                BJ.seen[obj.oid] = true
+            end
+        end
+    end
+
+    BJ.initialized = true
+
+    msg("AUTO RESET SCORE SUCCESS.")
+    msg("LEFT SCORE: " .. BJ.left.score)
+    msg("RIGHT SCORE: " .. BJ.right.score)
+    msg("NEW ROUND READY.")
+end
+
+-- ==========================================================
 -- PAYOUT WORKER
--- AUTO RESET BOTH SCORES AFTER PAYOUT
 -- ==========================================================
 
 local function payoutWorker(side)
@@ -633,22 +661,15 @@ local function payoutWorker(side)
         Sleep(1500)
     end
 
-    -- AUTO RESET BOTH PLAYER SCORES
-    BJ.left.score = 0
-    BJ.right.score = 0
+    -- RESET BOTH SCORES AFTER PAYOUT REQUESTS
+    autoResetScores()
 
-    -- REINITIALIZE GEMS SCANNER
-    -- EXISTING FLOOR GEMS ARE MARKED AS SEEN
-    BJ.seen = {}
-    BJ.initialized = false
-
-    BJ.payoutStatus = "DROP SENT - VERIFY"
+    BJ.payoutStatus = "PAYOUT COMPLETED - SCORE RESET"
     BJ.payoutDone = true
     BJ.payoutBusy = false
 
     msg("PAYOUT DROP REQUEST COMPLETED.")
     msg("BOTH PLAYER SCORES RESET TO 0.")
-    msg("GEMS SCANNER WILL REINITIALIZE.")
     msg("VERIFY DROPPED LOCKS IN GAME.")
 end
 
@@ -701,20 +722,6 @@ end
 -- ==========================================================
 -- RESET FUNCTIONS
 -- ==========================================================
-
-local function resetScore()
-    BJ.left.score = 0
-    BJ.right.score = 0
-
-    BJ.seen = {}
-    BJ.initialized = false
-
-    BJ.payoutDone = false
-    BJ.payoutBusy = false
-    BJ.payoutStatus = "WAITING"
-
-    msg("SCORES RESET.")
-end
 
 local function resetBet()
     BJ.totalBet = 0
