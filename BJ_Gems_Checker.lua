@@ -4,6 +4,7 @@
 -- BOTHAX CREATIVE PS
 -- AUTO GEMS SCANNER + BLACKJACK
 -- SEPARATE BET & PAYOUT LOCATIONS
+-- AUTO DROP CHAT COMMAND
 -- NO BLACK BGL
 -- ==================================================
 
@@ -19,9 +20,6 @@ local BJ = {
     bglID = 7188,
     wlID = 242,
 
-    -- INTERNAL VALUE: WL
-    -- 1 DL = 100 WL
-    -- 1 BGL ITEM = 100 DL
     totalBet = 0,
 
     left = {score = 0, centerX = nil},
@@ -385,6 +383,82 @@ local function dropItem(itemID, count)
 end
 
 -- ==================================================
+-- AUTO DROP CHAT COMMAND
+-- /wl 10 = 10 WORLD LOCK
+-- /d 5    = 5 DIAMOND LOCK
+-- /b 2    = 2 BLUE GEM LOCK
+-- /bl 2   = 2 BLUE GEM LOCK
+-- ==================================================
+
+local function processDropCommand(packet)
+    if type(packet) ~= "string" then
+        return false
+    end
+
+    local command, count = packet:match(
+        "action|input\n|text|(/%a+)%s+(%d+)"
+    )
+
+    if not command or not count then
+        return false
+    end
+
+    command = string.lower(command)
+    count = tonumber(count)
+
+    local itemID
+    local itemName
+
+    if command == "/wl" then
+        itemID = BJ.wlID
+        itemName = "WORLD LOCK"
+
+    elseif command == "/d" then
+        itemID = BJ.dlID
+        itemName = "DIAMOND LOCK"
+
+    elseif command == "/b" or command == "/bl" then
+        itemID = BJ.bglID
+        itemName = "BLUE GEM LOCK"
+
+    else
+        return false
+    end
+
+    if not count or count <= 0 then
+        msg("INVALID DROP AMOUNT.")
+        return true
+    end
+
+    local available = inventoryAmount(itemID)
+
+    if available < count then
+        msg("NOT ENOUGH " .. itemName)
+        msg("AVAILABLE: " .. available)
+        return true
+    end
+
+    msg("AUTO DROP: " .. itemName .. " X " .. count)
+
+    dropItem(itemID, count)
+
+    return true
+end
+
+-- ==================================================
+-- AUTO DROP COMMAND HOOK
+-- ==================================================
+
+AddHook("onsendpacket", "BJ_AUTO_DROP_COMMAND", function(type, packet)
+
+    if processDropCommand(packet) then
+        return true
+    end
+
+    return false
+end)
+
+-- ==================================================
 -- PAYOUT WORKER
 -- ==================================================
 
@@ -737,4 +811,9 @@ msg("BJ GEMS CHECKER AUTO LOADED.")
 msg("NO BLACK BGL FEATURES.")
 msg("BET LEFT / RIGHT LOCATIONS READY.")
 msg("PAYOUT LEFT / RIGHT LOCATIONS READY.")
+msg("AUTO DROP COMMAND READY.")
+msg("/wl N = WORLD LOCK.")
+msg("/d N = DIAMOND LOCK.")
+msg("/b N = BLUE GEM LOCK.")
+msg("/bl N = BLUE GEM LOCK.")
 msg("F1 = HIDE / SHOW GUI.")
