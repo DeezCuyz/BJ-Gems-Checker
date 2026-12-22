@@ -5,7 +5,7 @@
 -- AUTO GEMS SCANNER + BLACKJACK
 -- SEPARATE BET & PAYOUT LOCATIONS
 -- AUTO DROP COMMAND
--- GEMS PUBLIC CHAT
+-- GEMS PUBLIC CHAT - BOTH PLAYERS
 -- NO BLACK BGL
 -- ==========================================================
 
@@ -242,33 +242,58 @@ end
 
 -- ==========================================================
 -- BLACKJACK RESULT
--- CLOSEST TO 21 ALWAYS WINS
+-- PRIORITY: NOT OVER 21
 -- ==========================================================
 
 local function result()
     local leftScore = tonumber(BJ.left.score) or 0
     local rightScore = tonumber(BJ.right.score) or 0
+    local target = BJ.target or 21
 
-    local leftDistance = math.abs(BJ.target - leftScore)
-    local rightDistance = math.abs(BJ.target - rightScore)
+    local leftOver = leftScore > target
+    local rightOver = rightScore > target
 
-    if leftDistance < rightDistance then
-        return "LEFT WIN"
-    elseif rightDistance < leftDistance then
+    -- LEFT OVER 21, RIGHT NOT OVER 21
+    if leftOver and not rightOver then
         return "RIGHT WIN"
-    else
+    end
+
+    -- RIGHT OVER 21, LEFT NOT OVER 21
+    if rightOver and not leftOver then
+        return "LEFT WIN"
+    end
+
+    -- BOTH NOT OVER 21
+    -- HIGHER SCORE WINS
+    if not leftOver and not rightOver then
+        if leftScore > rightScore then
+            return "LEFT WIN"
+        elseif rightScore > leftScore then
+            return "RIGHT WIN"
+        end
+
         return "DRAW"
     end
+
+    -- BOTH OVER 21
+    -- LOWER SCORE WINS
+    if leftScore < rightScore then
+        return "LEFT WIN"
+    elseif rightScore < leftScore then
+        return "RIGHT WIN"
+    end
+
+    return "DRAW"
 end
 
 -- ==========================================================
--- GEMS PUBLIC CHAT
--- SHOW BOTH SCORES AND BOTH STATUSES
+-- GEMS PUBLIC BUBBLE CHAT
+-- SHOW BOTH PLAYERS IN ONE MESSAGE
 -- ==========================================================
 
 local function sendGemsStatus()
-    local leftGems = tonumber(BJ.left.score) or 0
-    local rightGems = tonumber(BJ.right.score) or 0
+    local leftScore = tonumber(BJ.left.score) or 0
+    local rightScore = tonumber(BJ.right.score) or 0
 
     local winner = result()
 
@@ -288,16 +313,20 @@ local function sendGemsStatus()
         rightStatus = "DRAW"
     end
 
-    local chatMessage =
-        "LEFT (" .. leftGems .. ") " .. leftStatus ..
-        " | RIGHT (" .. rightGems .. ") " .. rightStatus
+    local chatMessage = string.format(
+        "LEFT (%d) %s - RIGHT (%d) %s",
+        leftScore,
+        leftStatus,
+        rightScore,
+        rightStatus
+    )
+
+    msg("PUBLIC CHAT: " .. chatMessage)
 
     SendPacket(2,
         "action|input\n" ..
         "|text|" .. chatMessage
     )
-
-    msg("PUBLIC CHAT: " .. chatMessage)
 end
 
 -- ==========================================================
@@ -316,7 +345,6 @@ end
 
 -- ==========================================================
 -- DROP ITEM
--- TESTED DROP PACKET FORMAT
 -- ==========================================================
 
 local function dropItem(itemID, count)
@@ -462,8 +490,8 @@ end
 
 -- ==========================================================
 -- TAKE BET WORKER
--- NOTE: THIS ONLY MEASURES INVENTORY CHANGE.
--- DISPLAY BOX INTERACTION IS NOT IMPLEMENTED.
+-- INVENTORY CHANGE DETECTION ONLY
+-- DISPLAY BOX INTERACTION NOT IMPLEMENTED
 -- ==========================================================
 
 local function takeBetWorker()
@@ -943,5 +971,5 @@ msg("AUTO DROP COMMAND READY.")
 msg("/wl N = WORLD LOCK.")
 msg("/d N = DIAMOND LOCK.")
 msg("/bl N = BLUE GEM LOCK.")
-msg("CLOSEST TO 21 ALWAYS WINS.")
+msg("PLAYER UNDER 21 HAS PRIORITY.")
 msg("F1 = HIDE / SHOW GUI.")
