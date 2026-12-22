@@ -1,9 +1,9 @@
--- BJ GEMS CHECKER
+
+-- ==============================================
+-- BJ GEMS CHECKER AUTO
 -- Bothax Creative PS
--- Player 1 = LEFT
--- Player 2 = RIGHT
--- Gems ID = 112
--- Area otomatis: 3 tile (X-1 sampai X+1)
+-- Automatic Gems Scanner
+-- ==============================================
 
 local BJ = {
     visible = true,
@@ -27,52 +27,30 @@ local BJ = {
     seen = {}
 }
 
--- =====================================
--- MESSAGE
--- =====================================
+-- ==============================================
+-- UTILITIES
+-- ==============================================
 
 local function msg(text)
-    LogToConsole("`9[BJ GEMS] `w" .. tostring(text))
+    LogToConsole("`6[BJ] `w" .. tostring(text))
 end
 
--- =====================================
--- PLAYER POSITION
--- =====================================
-
 local function getPlayerTile()
-    if not GetLocal then return nil end
+    if type(GetLocal) ~= "function" then
+        return nil
+    end
 
-    local player = GetLocal()
-    if not player or not player.pos then
+    local ok, player = pcall(GetLocal)
+
+    if not ok or not player or not player.pos then
         return nil
     end
 
     return math.floor(player.pos.x / 32)
 end
 
--- =====================================
--- AREA SETUP
--- =====================================
-
-local function setArea(side)
-    local x = getPlayerTile()
-
-    if not x then
-        msg("Gagal membaca posisi player!")
-        return
-    end
-
-    BJ[side].centerX = x
-
-    msg(
-        string.upper(side) ..
-        " AREA SET: X " ..
-        (x - 1) .. " - " .. (x + 1)
-    )
-end
-
 local function inArea(x, center)
-    if not center then
+    if center == nil then
         return false
     end
 
@@ -80,146 +58,127 @@ local function inArea(x, center)
 end
 
 local function getOwner(x)
-    local leftArea = inArea(x, BJ.left.centerX)
-    local rightArea = inArea(x, BJ.right.centerX)
+    local left = inArea(x, BJ.left.centerX)
+    local right = inArea(x, BJ.right.centerX)
 
-    if leftArea and rightArea then
+    if left and right then
         return nil
-    elseif leftArea then
+    end
+
+    if left then
         return "left"
-    elseif rightArea then
+    end
+
+    if right then
         return "right"
     end
 
     return nil
 end
 
--- =====================================
--- WINNER SYSTEM
--- =====================================
+-- ==============================================
+-- SET AREA
+-- ==============================================
 
-local function result()
-    local leftScore = BJ.left.score
-    local rightScore = BJ.right.score
+local function setArea(side)
+    local x = getPlayerTile()
 
-    local leftBust = leftScore > BJ.target
-    local rightBust = rightScore > BJ.target
-
-    -- Pemain yang tidak melewati 21 diprioritaskan
-    if not leftBust and rightBust then
-        return "LEFT WIN"
-    elseif leftBust and not rightBust then
-        return "RIGHT WIN"
-    end
-
-    -- Jika status sama, bandingkan jarak ke 21
-    local leftDistance = math.abs(BJ.target - leftScore)
-    local rightDistance = math.abs(BJ.target - rightScore)
-
-    if leftDistance < rightDistance then
-        return "LEFT WIN"
-    elseif rightDistance < leftDistance then
-        return "RIGHT WIN"
-    else
-        return "DRAW"
-    end
-end
-
--- =====================================
--- MANUAL SCORE
--- =====================================
-
-local function addManual(side, amount)
-    BJ[side].score = BJ[side].score + amount
-
-    msg(
-        string.upper(side) ..
-        " +" .. amount ..
-        " | SCORE: " .. BJ[side].score
-    )
-end
-
--- =====================================
--- OBJECT SCANNER
--- =====================================
-
-local function scanGems()
-    if not BJ.autoScan then return end
-    if not GetObjectList then return end
-
-    local success, objects = pcall(GetObjectList)
-
-    if not success or type(objects) ~= "table" then
+    if not x then
+        msg("Gagal membaca posisi player.")
         return
     end
 
-    -- Scan pertama hanya menyimpan object lama
+    if side == "left" then
+        BJ.left.centerX = x
+        msg("LEFT AREA SET: X " .. (x - 1) .. " - " .. (x + 1))
+
+    elseif side == "right" then
+        BJ.right.centerX = x
+        msg("RIGHT AREA SET: X " .. (x - 1) .. " - " .. (x + 1))
+    end
+end
+
+-- ==============================================
+-- SCAN GEMS
+-- ==============================================
+
+local function scanGems()
+    if not BJ.autoScan then return end
+    if type(GetObjectList) ~= "function" then return end
+
+    local ok, objects = pcall(GetObjectList)
+
+    if not ok or type(objects) ~= "table" then
+        return
+    end
+
+    -- Baseline: abaikan Gems yang sudah ada saat startup.
     if not BJ.initialized then
         for _, obj in pairs(objects) do
-            if obj and obj.id == BJ.gemsID and obj.oid then
-                BJ.seen[obj.oid] = true
+            if tonumber(obj.id) == BJ.gemsID and obj.oid ~= nil then
+                BJ.seen[tostring(obj.oid)] = true
             end
         end
 
         BJ.initialized = true
-        msg("Scanner aktif. Object lama diabaikan.")
+        msg("Scanner siap. Menunggu Gems baru.")
         return
     end
 
     for _, obj in pairs(objects) do
-        if obj and obj.id == BJ.gemsID and obj.oid and obj.pos then
+        if tonumber(obj.id) == BJ.gemsID
+        and obj.oid ~= nil
+        and obj.pos ~= nil then
 
-            local oid = obj.oid
+            local oid = tostring(obj.oid)
 
             if not BJ.seen[oid] then
                 BJ.seen[oid] = true
 
                 local amount = tonumber(obj.amount) or 0
                 local x = math.floor(obj.pos.x / 32)
-
                 local owner = getOwner(x)
 
-                if owner and amount > 0 then
+                if amount > 0 and owner then
                     BJ[owner].score = BJ[owner].score + amount
 
                     msg(
                         string.upper(owner) ..
-                        " GEM +" .. amount ..
-                        " | TOTAL: " .. BJ[owner].score
+                        " +" .. amount ..
+                        " | SCORE: " .. BJ[owner].score ..
+                        " | X: " .. x ..
+                        " | OID: " .. oid
                     )
+
                 elseif amount > 0 then
-                    msg("Gem di luar area: X " .. x)
+                    msg("Gems di luar area: X=" .. x ..
+                        " AMOUNT=" .. amount)
                 end
             end
         end
     end
 end
 
--- =====================================
--- BET SYSTEM
--- =====================================
+-- ==============================================
+-- GAME FUNCTIONS
+-- ==============================================
 
-local function addBet(side, amount)
-    BJ[side].bet = BJ[side].bet + amount
+local function addManual(side, amount)
+    amount = tonumber(amount)
+
+    if (side ~= "left" and side ~= "right")
+    or not amount or amount <= 0 then
+        return
+    end
+
+    BJ[side].score = BJ[side].score + amount
 
     msg(
         string.upper(side) ..
-        " BET: " .. BJ[side].bet
+        " MANUAL +" .. amount ..
+        " | SCORE: " .. BJ[side].score
     )
 end
-
-local function payout(side)
-    msg(
-        string.upper(side) ..
-        " PAYOUT: " .. BJ[side].bet
-    )
-
-    BJ[side].bet = 0
-end
-
--- =====================================
--- RESET SYSTEM
--- =====================================
 
 local function resetScore()
     BJ.left.score = 0
@@ -227,21 +186,21 @@ local function resetScore()
     BJ.seen = {}
     BJ.initialized = false
 
-    msg("Score dan scanner direset.")
+    msg("Score berhasil di-reset.")
 end
 
-local function resetBet()
+local function resetBets()
     BJ.left.bet = 0
     BJ.right.bet = 0
 
-    msg("Bet direset.")
+    msg("Bet berhasil di-reset.")
 end
 
-local function resetArea()
+local function resetAreas()
     BJ.left.centerX = nil
     BJ.right.centerX = nil
 
-    msg("Area direset.")
+    msg("Area Left dan Right dihapus.")
 end
 
 local function resetAll()
@@ -257,152 +216,210 @@ local function resetAll()
     BJ.seen = {}
     BJ.initialized = false
 
-    msg("Semua data berhasil direset.")
+    msg("Game dan area berhasil di-reset.")
 end
 
--- =====================================
--- GUI
--- =====================================
+-- ==============================================
+-- WINNER LOGIC - UPDATED
+-- ==============================================
 
-AddHook("draw", "BJ_GEMS_DRAW", function()
-    pcall(scanGems)
+local function result()
+    local l = BJ.left.score
+    local r = BJ.right.score
 
-    if not BJ.visible then return end
-    if not ImGui then return end
+    local leftBust = l > BJ.target
+    local rightBust = r > BJ.target
 
-    ImGui.Begin("BJ GEMS CHECKER AUTO")
-
-    ImGui.Separator()
-    ImGui.Text("PLAYER 1 - LEFT")
-    ImGui.Text("SCORE: " .. BJ.left.score)
-    ImGui.Text("BET: " .. BJ.left.bet)
-
-    if BJ.left.centerX then
-        ImGui.Text(
-            "AREA X: " ..
-            (BJ.left.centerX - 1) ..
-            " - " ..
-            (BJ.left.centerX + 1)
-        )
-    else
-        ImGui.Text("AREA: NOT SET")
+    -- Pemain yang belum melewati 21 diprioritaskan.
+    if not leftBust and rightBust then
+        return "LEFT WIN"
+    elseif leftBust and not rightBust then
+        return "RIGHT WIN"
     end
 
-    if ImGui.Button("SET LEFT AREA") then
-        setArea("left")
+    -- Jika keduanya sama-sama belum bust
+    -- atau sama-sama bust, cek jarak ke 21.
+    local leftDistance = math.abs(BJ.target - l)
+    local rightDistance = math.abs(BJ.target - r)
+
+    if leftDistance < rightDistance then
+        return "LEFT WIN"
+    elseif rightDistance < leftDistance then
+        return "RIGHT WIN"
     end
 
-    if ImGui.Button("LEFT +1") then
-        addManual("left", 1)
+    return "DRAW"
+end
+
+local function payout(side)
+    local total = BJ.left.bet + BJ.right.bet
+    local tax = math.floor(total * 0.05)
+    local net = total - tax
+
+    msg("TOTAL POT: " .. total)
+    msg("TAX 5%: " .. tax)
+    msg("NET: " .. net)
+    msg("WINNER: " .. tostring(side))
+end
+
+-- ==============================================
+-- GUI - ORIGINAL UI PRESERVED
+-- ==============================================
+
+AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
+
+    scanGems()
+
+    if not BJ.visible then
+        return
     end
 
-    if ImGui.Button("LEFT +5") then
-        addManual("left", 5)
+    if ImGui.Begin("BJ GEMS CHECKER AUTO") then
+
+        ImGui.Text("AUTOMATIC GEMS TRACKER")
+        ImGui.Separator()
+
+        ImGui.Text("GEMS ITEM ID: 112")
+        ImGui.Text("AMOUNT = GEMS VALUE")
+
+        if BJ.autoScan then
+            ImGui.Text("AUTO SCAN: ON")
+        else
+            ImGui.Text("AUTO SCAN: OFF")
+        end
+
+        if ImGui.Button("TOGGLE AUTO SCAN") then
+            BJ.autoScan = not BJ.autoScan
+            msg("AUTO SCAN: " .. tostring(BJ.autoScan))
+        end
+
+        ImGui.Separator()
+
+        ImGui.Text("PLAYER 1 - LEFT")
+        ImGui.Text("SCORE: " .. BJ.left.score)
+
+        if BJ.left.centerX then
+            ImGui.Text(
+                "AREA X: " ..
+                (BJ.left.centerX - 1) ..
+                " - " ..
+                (BJ.left.centerX + 1)
+            )
+        else
+            ImGui.Text("AREA: NOT SET")
+        end
+
+        if ImGui.Button("SET LEFT AREA") then
+            setArea("left")
+        end
+
+        if ImGui.Button("LEFT +1") then
+            addManual("left", 1)
+        end
+
+        if ImGui.Button("LEFT +5") then
+            addManual("left", 5)
+        end
+
+        if ImGui.Button("LEFT +10") then
+            addManual("left", 10)
+        end
+
+        ImGui.Separator()
+
+        ImGui.Text("PLAYER 2 - RIGHT")
+        ImGui.Text("SCORE: " .. BJ.right.score)
+
+        if BJ.right.centerX then
+            ImGui.Text(
+                "AREA X: " ..
+                (BJ.right.centerX - 1) ..
+                " - " ..
+                (BJ.right.centerX + 1)
+            )
+        else
+            ImGui.Text("AREA: NOT SET")
+        end
+
+        if ImGui.Button("SET RIGHT AREA") then
+            setArea("right")
+        end
+
+        if ImGui.Button("RIGHT +1") then
+            addManual("right", 1)
+        end
+
+        if ImGui.Button("RIGHT +5") then
+            addManual("right", 5)
+        end
+
+        if ImGui.Button("RIGHT +10") then
+            addManual("right", 10)
+        end
+
+        ImGui.Separator()
+
+        ImGui.Text("BLACKJACK TARGET: 21")
+        ImGui.Text("RESULT: " .. result())
+
+        if ImGui.Button("CHECK RESULT") then
+            msg("RESULT: " .. result())
+        end
+
+        ImGui.Separator()
+
+        ImGui.Text("BET SETTINGS")
+
+        if ImGui.Button("LEFT BET +100") then
+            BJ.left.bet = BJ.left.bet + 100
+        end
+
+        if ImGui.Button("RIGHT BET +100") then
+            BJ.right.bet = BJ.right.bet + 100
+        end
+
+        ImGui.Text("LEFT BET: " .. BJ.left.bet)
+        ImGui.Text("RIGHT BET: " .. BJ.right.bet)
+
+        if ImGui.Button("PAYOUT LEFT") then
+            payout("LEFT")
+        end
+
+        if ImGui.Button("PAYOUT RIGHT") then
+            payout("RIGHT")
+        end
+
+        ImGui.Separator()
+
+        if ImGui.Button("RESET SCORE") then
+            resetScore()
+        end
+
+        if ImGui.Button("RESET BET") then
+            resetBets()
+        end
+
+        if ImGui.Button("RESET AREA") then
+            resetAreas()
+        end
+
+        if ImGui.Button("RESET ALL") then
+            resetAll()
+        end
+
+        ImGui.Separator()
+
+        if ImGui.Button("HIDE GUI - F1") then
+            BJ.visible = false
+        end
     end
-
-    if ImGui.Button("LEFT +10") then
-        addManual("left", 10)
-    end
-
-    ImGui.Separator()
-    ImGui.Text("PLAYER 2 - RIGHT")
-    ImGui.Text("SCORE: " .. BJ.right.score)
-    ImGui.Text("BET: " .. BJ.right.bet)
-
-    if BJ.right.centerX then
-        ImGui.Text(
-            "AREA X: " ..
-            (BJ.right.centerX - 1) ..
-            " - " ..
-            (BJ.right.centerX + 1)
-        )
-    else
-        ImGui.Text("AREA: NOT SET")
-    end
-
-    if ImGui.Button("SET RIGHT AREA") then
-        setArea("right")
-    end
-
-    if ImGui.Button("RIGHT +1") then
-        addManual("right", 1)
-    end
-
-    if ImGui.Button("RIGHT +5") then
-        addManual("right", 5)
-    end
-
-    if ImGui.Button("RIGHT +10") then
-        addManual("right", 10)
-    end
-
-    ImGui.Separator()
-    ImGui.Text("GAME RESULT")
-    ImGui.Text("TARGET: " .. BJ.target)
-    ImGui.Text("RESULT: " .. result())
-
-    ImGui.Text(
-        "LEFT DISTANCE: " ..
-        math.abs(BJ.target - BJ.left.score)
-    )
-
-    ImGui.Text(
-        "RIGHT DISTANCE: " ..
-        math.abs(BJ.target - BJ.right.score)
-    )
-
-    ImGui.Separator()
-    ImGui.Text("BET CONTROL")
-
-    if ImGui.Button("LEFT BET +100") then
-        addBet("left", 100)
-    end
-
-    if ImGui.Button("RIGHT BET +100") then
-        addBet("right", 100)
-    end
-
-    if ImGui.Button("LEFT PAYOUT") then
-        payout("left")
-    end
-
-    if ImGui.Button("RIGHT PAYOUT") then
-        payout("right")
-    end
-
-    ImGui.Separator()
-    ImGui.Text("SCANNER CONTROL")
-
-    if ImGui.Button("TOGGLE AUTO SCAN") then
-        BJ.autoScan = not BJ.autoScan
-        msg("AUTO SCAN: " .. tostring(BJ.autoScan))
-    end
-
-    if ImGui.Button("RESET SCORE") then
-        resetScore()
-    end
-
-    if ImGui.Button("RESET BET") then
-        resetBet()
-    end
-
-    if ImGui.Button("RESET AREA") then
-        resetArea()
-    end
-
-    if ImGui.Button("RESET ALL") then
-        resetAll()
-    end
-
-    ImGui.Separator()
-    ImGui.Text("Press F1 to hide/show GUI")
 
     ImGui.End()
 end)
 
--- =====================================
--- F1 HIDE / SHOW
--- =====================================
+-- ==============================================
+-- KEYBOARD F1
+-- ==============================================
 
 AddHook("input", "BJ_GEMS_F1", function(key)
     if key == 112 then
@@ -413,11 +430,11 @@ AddHook("input", "BJ_GEMS_F1", function(key)
     return false
 end)
 
--- =====================================
+-- ==============================================
 -- START
--- =====================================
+-- ==============================================
 
-msg("BJ GEMS CHECKER LOADED")
-msg("Player 1 = LEFT | Player 2 = RIGHT")
-msg("Stand at center tile, then SET AREA.")
-msg("Gem ID: 112")
+msg("BJ GEMS CHECKER AUTO LOADED!")
+msg("Set LEFT dan RIGHT area sebelum bermain.")
+msg("Set area dari tile tengah untuk cakupan 3 tile.")
+msg("F1 = HIDE / SHOW GUI.")
