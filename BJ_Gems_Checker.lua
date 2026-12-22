@@ -1,440 +1,446 @@
 
--- BJ GEMS CHECKER + UI
+-- ==========================================
+-- BJ GEMS CHECKER
 -- Bothax Creative PS
--- Position Setup: 1 Bet + 3 Hit Chand per player
+-- GUI + Blackjack Score + Bet + Position
+-- ==========================================
 
 local BJ = {
     left = {score = 0, bet = 0},
     right = {score = 0, bet = 0},
     target = 21,
-
+    visible = true,
     positions = {
         left = {bet = nil, hit = {}},
         right = {bet = nil, hit = {}}
     }
 }
 
-local visible = true
-
--- =================================
--- BASIC FUNCTIONS
--- =================================
+local GEM_VALUES = {
+    yellow = 1,
+    blue = 5,
+    red = 10,
+    green = 50,
+    purple = 100
+}
 
 local function msg(text)
     LogToConsole("`6[BJ] `w" .. tostring(text))
 end
 
 local function trim(s)
-    return (s:gsub("^%s+", ""):gsub("%s+$", ""))
+    return tostring(s or ""):match("^%s*(.-)%s*$")
 end
 
 local function validSide(side)
+    side = string.lower(tostring(side or ""))
     return side == "left" or side == "right"
 end
 
-local function validXY(x, y)
-    x = tonumber(x)
-    y = tonumber(y)
-
-    if not x or not y or x < 0 or y < 0 then
-        return nil, nil
+local function getPosition()
+    if type(GetLocal) ~= "function" then
+        return nil
     end
 
-    if x % 1 ~= 0 or y % 1 ~= 0 then
-        return nil, nil
-    end
-
-    return x, y
-end
-
-local function showPosition(side, label, pos)
-    if pos then
-        msg(side .. " " .. label ..
-            ": X=" .. pos.x .. " Y=" .. pos.y)
-    else
-        msg(side .. " " .. label .. ": Belum diatur")
-    end
-end
-
--- =================================
--- GET CURRENT PLAYER TILE POSITION
--- =================================
-
-local function getCurrentPosition()
-    local ok, player = pcall(function()
-        return GetLocal()
-    end)
-
+    local ok, player = pcall(GetLocal)
     if not ok or not player or not player.pos then
-        msg("Tidak bisa membaca posisi karakter!")
         return nil
     end
 
-    local px = tonumber(player.pos.x)
-    local py = tonumber(player.pos.y)
-
-    if not px or not py then
-        msg("Koordinat karakter tidak tersedia!")
-        return nil
-    end
-
-    -- Convert pixel position to tile position
     return {
-        x = math.floor(px / 32),
-        y = math.floor(py / 32)
+        x = math.floor(player.pos.x / 32),
+        y = math.floor(player.pos.y / 32)
     }
 end
 
 local function saveBetPosition(side)
     if not validSide(side) then return end
 
-    local pos = getCurrentPosition()
-    if not pos then return end
-
-    BJ.positions[side].bet = pos
-
-    msg("BET " .. side ..
-        " tersimpan: X=" .. pos.x .. " Y=" .. pos.y)
-end
-
-local function saveHitPosition(side, slot)
-    if not validSide(side) or slot < 1 or slot > 3 then
+    local pos = getPosition()
+    if not pos then
+        msg("Tidak dapat membaca posisi player.")
         return
     end
 
-    local pos = getCurrentPosition()
-    if not pos then return end
-
-    BJ.positions[side].hit[slot] = pos
-
-    msg("HIT " .. side .. " #" .. slot ..
-        " tersimpan: X=" .. pos.x .. " Y=" .. pos.y)
+    BJ.positions[side].bet = pos
+    msg("Bet position " .. side .. ": " .. pos.x .. ", " .. pos.y)
 end
 
--- =================================
--- COMMAND HANDLER
--- =================================
+local function saveHitPosition(side, slot)
+    if not validSide(side) then return end
+
+    slot = tonumber(slot)
+    if not slot or slot < 1 or slot > 3 then return end
+
+    local pos = getPosition()
+    if not pos then
+        msg("Tidak dapat membaca posisi player.")
+        return
+    end
+
+    BJ.positions[side].hit[slot] = pos
+    msg("Hit " .. slot .. " " .. side .. ": " .. pos.x .. ", " .. pos.y)
+end
+
+local function showPosition()
+    for _, side in ipairs({"left", "right"}) do
+        local bet = BJ.positions[side].bet
+
+        if bet then
+            msg(side .. " BET: " .. bet.x .. ", " .. bet.y)
+        else
+            msg(side .. " BET: belum diatur")
+        end
+
+        for i = 1, 3 do
+            local hit = BJ.positions[side].hit[i]
+            if hit then
+                msg(side .. " HIT " .. i .. ": " .. hit.x .. ", " .. hit.y)
+            else
+                msg(side .. " HIT " .. i .. ": belum diatur")
+            end
+        end
+    end
+end
+
+local function addScore(side, gem, amount)
+    if not validSide(side) then
+        msg("Side harus left atau right.")
+        return
+    end
+
+    gem = string.lower(tostring(gem or ""))
+    amount = tonumber(amount)
+
+    if not GEM_VALUES[gem] then
+        msg("Gem tidak dikenal.")
+        return
+    end
+
+    if not amount or amount < 0 then
+        msg("Jumlah tidak valid.")
+        return
+    end
+
+    local value = GEM_VALUES[gem] * amount
+    BJ[side].score = BJ[side].score + value
+
+    msg(side .. " +" .. value .. " Gems | Score: " .. BJ[side].score)
+end
+
+local function clearBets()
+    BJ.left.bet = 0
+    BJ.right.bet = 0
+    msg("Semua bet dibersihkan.")
+end
+
+local function getResult()
+    local l = BJ.left.score
+    local r = BJ.right.score
+
+    if l > BJ.target and r > BJ.target then
+        return "DRAW - KEDUANYA BUST"
+    elseif l > BJ.target then
+        return "RIGHT WIN"
+    elseif r > BJ.target then
+        return "LEFT WIN"
+    elseif l == r then
+        return "DRAW"
+    elseif l > r then
+        return "LEFT WIN"
+    else
+        return "RIGHT WIN"
+    end
+end
+
+local function payout(side)
+    if not validSide(side) then
+        msg("Gunakan left atau right.")
+        return
+    end
+
+    local total = BJ.left.bet + BJ.right.bet
+    local tax = math.floor(total * 0.05)
+    local net = total - tax
+
+    msg("Total pot: " .. total)
+    msg("Tax 5%: " .. tax)
+    msg("Net payout: " .. net)
+    msg("Pemenang: " .. side)
+end
+
+local function resetGame()
+    BJ.left.score = 0
+    BJ.right.score = 0
+    BJ.left.bet = 0
+    BJ.right.bet = 0
+    msg("Game berhasil di-reset.")
+end
+
+local function resetPositions()
+    BJ.positions.left.bet = nil
+    BJ.positions.right.bet = nil
+    BJ.positions.left.hit = {}
+    BJ.positions.right.hit = {}
+    msg("Semua posisi di-reset.")
+end
+
+local function menu()
+    msg("===== BJ GEMS CHECKER =====")
+    msg("/add left yellow 5")
+    msg("/add right purple 2")
+    msg("/bet left 100")
+    msg("/bet right 100")
+    msg("/betall 100")
+    msg("/clearbet")
+    msg("/score")
+    msg("/result")
+    msg("/payout left")
+    msg("/payout right")
+    msg("/setbetpos left")
+    msg("/sethitpos left 1")
+    msg("/showpos")
+    msg("/resetpos")
+    msg("/reset")
+end
 
 local function command(input)
+    input = trim(input)
     local args = {}
 
     for word in input:gmatch("%S+") do
         table.insert(args, word)
     end
 
-    local cmd = args[1]
-    local side = args[2]
+    local cmd = string.lower(args[1] or "")
 
     if cmd == "/menu" then
-        msg("=== BJ GEMS CHECKER ===")
-        msg("/add left/right yellow blue red green purple")
-        msg("/bet left/right amount")
-        msg("/betall amount")
-        msg("/score | /result")
-        msg("/payout left/right")
-        msg("/reset | /clearbet")
-        msg("/setbetpos side x y")
-        msg("/sethitpos side slot x y")
-        msg("/showpos | /resetpos")
+        menu()
 
     elseif cmd == "/add" then
-        if not validSide(side) then
-            msg("Gunakan left atau right.")
-            return
-        end
-
-        local values = {1, 5, 10, 50, 100}
-        local total = 0
-
-        for i = 1, 5 do
-            local n = tonumber(args[i + 2]) or 0
-            if n < 0 then n = 0 end
-            total = total + n * values[i]
-        end
-
-        BJ[side].score = BJ[side].score + total
-        msg(side .. " mendapat " .. total ..
-            " poin. Total: " .. BJ[side].score)
+        addScore(args[2], args[3], args[4])
 
     elseif cmd == "/bet" then
+        local side = string.lower(args[2] or "")
         local amount = tonumber(args[3])
 
-        if not validSide(side) or not amount or amount < 0 then
-            msg("Format: /bet left/right jumlah_DL")
-            return
+        if validSide(side) and amount and amount >= 0 then
+            BJ[side].bet = amount
+            msg("Bet " .. side .. " = " .. amount)
+        else
+            msg("Format: /bet left 100")
         end
-
-        BJ[side].bet = amount
-        msg("Bet " .. side .. ": " .. amount .. " DL")
 
     elseif cmd == "/betall" then
         local amount = tonumber(args[2])
-
-        if not amount or amount < 0 then
-            msg("Format: /betall jumlah_DL")
-            return
+        if amount and amount >= 0 then
+            BJ.left.bet = amount
+            BJ.right.bet = amount
+            msg("Bet kedua sisi = " .. amount)
+        else
+            msg("Format: /betall 100")
         end
-
-        BJ.left.bet = amount
-        BJ.right.bet = amount
-        msg("Bet kedua pemain: " .. amount .. " DL")
 
     elseif cmd == "/clearbet" then
-        BJ.left.bet = 0
-        BJ.right.bet = 0
-        msg("Semua bet dihapus.")
-
-    elseif cmd == "/setbetpos" then
-        if not validSide(side) then
-            msg("Format: /setbetpos left/right x y")
-            return
-        end
-
-        local x, y = validXY(args[3], args[4])
-
-        if not x then
-            msg("Koordinat tidak valid.")
-            return
-        end
-
-        BJ.positions[side].bet = {x = x, y = y}
-        msg("Bet " .. side .. " disimpan: X=" .. x .. " Y=" .. y)
-
-    elseif cmd == "/sethitpos" then
-        if not validSide(side) then
-            msg("Gunakan left atau right.")
-            return
-        end
-
-        local slot = tonumber(args[3])
-
-        if not slot or slot < 1 or slot > 3 or slot % 1 ~= 0 then
-            msg("Slot hit hanya 1, 2, atau 3.")
-            return
-        end
-
-        local x, y = validXY(args[4], args[5])
-
-        if not x then
-            msg("Koordinat tidak valid.")
-            return
-        end
-
-        BJ.positions[side].hit[slot] = {x = x, y = y}
-        msg("Hit " .. side .. " #" .. slot ..
-            " disimpan: X=" .. x .. " Y=" .. y)
-
-    elseif cmd == "/showpos" then
-        msg("=== PLAYER LEFT ===")
-        showPosition("LEFT", "BET", BJ.positions.left.bet)
-
-        for i = 1, 3 do
-            showPosition("LEFT", "HIT " .. i, BJ.positions.left.hit[i])
-        end
-
-        msg("=== PLAYER RIGHT ===")
-        showPosition("RIGHT", "BET", BJ.positions.right.bet)
-
-        for i = 1, 3 do
-            showPosition("RIGHT", "HIT " .. i, BJ.positions.right.hit[i])
-        end
-
-    elseif cmd == "/resetpos" then
-        BJ.positions.left = {bet = nil, hit = {}}
-        BJ.positions.right = {bet = nil, hit = {}}
-        msg("Semua posisi berhasil dihapus.")
+        clearBets()
 
     elseif cmd == "/score" then
-        msg("LEFT: " .. BJ.left.score ..
-            " | RIGHT: " .. BJ.right.score)
+        msg("LEFT SCORE: " .. BJ.left.score)
+        msg("RIGHT SCORE: " .. BJ.right.score)
 
     elseif cmd == "/result" then
-        local l = BJ.left.score
-        local r = BJ.right.score
-
-        if l == 21 and r == 21 then
-            msg("Hasil: TIE!")
-        elseif l == 21 then
-            msg("Pemenang: LEFT!")
-        elseif r == 21 then
-            msg("Pemenang: RIGHT!")
-        elseif l > 21 and r > 21 then
-            msg("Keduanya BUST!")
-        elseif l > 21 then
-            msg("Pemenang: RIGHT!")
-        elseif r > 21 then
-            msg("Pemenang: LEFT!")
-        elseif l > r then
-            msg("Pemenang sementara: LEFT")
-        elseif r > l then
-            msg("Pemenang sementara: RIGHT")
-        else
-            msg("Skor seri!")
-        end
+        msg("RESULT: " .. getResult())
 
     elseif cmd == "/payout" then
-        if not validSide(side) then
-            msg("Format: /payout left atau /payout right")
-            return
-        end
+        payout(args[2])
 
-        local pot = BJ.left.bet + BJ.right.bet
-        local tax = pot * 0.05
-        local net = pot - tax
+    elseif cmd == "/setbetpos" then
+        saveBetPosition(args[2])
 
-        msg("Total pot: " .. pot .. " DL")
-        msg("Pajak 5%: " .. tax .. " DL")
-        msg("Hadiah bersih: " .. net .. " DL")
-        msg("Pemenang: " .. side)
-        msg("Perhitungan saja, tidak ada transfer otomatis.")
+    elseif cmd == "/sethitpos" then
+        saveHitPosition(args[2], args[3])
+
+    elseif cmd == "/showpos" then
+        showPosition()
+
+    elseif cmd == "/resetpos" then
+        resetPositions()
 
     elseif cmd == "/reset" then
-        BJ.left.score = 0
-        BJ.right.score = 0
-        BJ.left.bet = 0
-        BJ.right.bet = 0
-        msg("Data permainan berhasil di-reset!")
+        resetGame()
+
+    else
+        msg("Command tidak dikenal. Ketik /menu")
     end
 end
 
--- =================================
--- UI BUTTON ACTIONS
--- =================================
+-- ==========================================
+-- GUI
+-- ==========================================
 
-local function uiAction(cmd)
-    command(cmd)
-end
-
-local function uiSaveBet(side)
-    saveBetPosition(side)
-end
-
-local function uiSaveHit(side, slot)
-    saveHitPosition(side, slot)
-end
-
--- =================================
--- GRAPHICAL UI
--- =================================
-
-AddHook("draw", "BJ_GEMS_UI", function()
-    if not visible then return end
+AddHook("draw", "BJ_GEMS_CHECKER_GUI", function()
+    if not BJ.visible then return end
 
     if ImGui.Begin("BJ GEMS CHECKER") then
-
-        ImGui.Text("AUTO JACKPOT CONTROL")
+        ImGui.Text("BLACKJACK GEMS TRACKER")
         ImGui.Separator()
 
         ImGui.Text("LEFT SCORE: " .. BJ.left.score)
-        ImGui.Text("RIGHT SCORE: " .. BJ.right.score)
+        ImGui.Text("LEFT BET: " .. BJ.left.bet)
 
-        ImGui.Text("LEFT BET: " .. BJ.left.bet .. " DL")
-        ImGui.Text("RIGHT BET: " .. BJ.right.bet .. " DL")
+        if ImGui.Button("LEFT +1 YELLOW") then
+            addScore("left", "yellow", 1)
+        end
+
+        if ImGui.Button("LEFT +1 BLUE") then
+            addScore("left", "blue", 1)
+        end
+
+        if ImGui.Button("LEFT +1 RED") then
+            addScore("left", "red", 1)
+        end
+
+        if ImGui.Button("LEFT +1 GREEN") then
+            addScore("left", "green", 1)
+        end
+
+        if ImGui.Button("LEFT +1 PURPLE") then
+            addScore("left", "purple", 1)
+        end
 
         ImGui.Separator()
-        ImGui.Text("BET POSITION")
+
+        ImGui.Text("RIGHT SCORE: " .. BJ.right.score)
+        ImGui.Text("RIGHT BET: " .. BJ.right.bet)
+
+        if ImGui.Button("RIGHT +1 YELLOW") then
+            addScore("right", "yellow", 1)
+        end
+
+        if ImGui.Button("RIGHT +1 BLUE") then
+            addScore("right", "blue", 1)
+        end
+
+        if ImGui.Button("RIGHT +1 RED") then
+            addScore("right", "red", 1)
+        end
+
+        if ImGui.Button("RIGHT +1 GREEN") then
+            addScore("right", "green", 1)
+        end
+
+        if ImGui.Button("RIGHT +1 PURPLE") then
+            addScore("right", "purple", 1)
+        end
+
+        ImGui.Separator()
+        ImGui.Text("TARGET: " .. BJ.target)
+        ImGui.Text("RESULT: " .. getResult())
+
+        if ImGui.Button("CHECK RESULT") then
+            msg("RESULT: " .. getResult())
+        end
+
+        if ImGui.Button("SHOW SCORE") then
+            msg("LEFT: " .. BJ.left.score .. " | RIGHT: " .. BJ.right.score)
+        end
+
+        if ImGui.Button("SHOW POSITIONS") then
+            showPosition()
+        end
+
+        ImGui.Separator()
+        ImGui.Text("POSITION SETUP")
 
         if ImGui.Button("SET BET LEFT") then
-            uiSaveBet("left")
+            saveBetPosition("left")
         end
 
         if ImGui.Button("SET BET RIGHT") then
-            uiSaveBet("right")
+            saveBetPosition("right")
         end
 
-        ImGui.Separator()
-        ImGui.Text("LEFT HIT POSITION")
-
         if ImGui.Button("SET LEFT HIT 1") then
-            uiSaveHit("left", 1)
+            saveHitPosition("left", 1)
         end
 
         if ImGui.Button("SET LEFT HIT 2") then
-            uiSaveHit("left", 2)
+            saveHitPosition("left", 2)
         end
 
         if ImGui.Button("SET LEFT HIT 3") then
-            uiSaveHit("left", 3)
+            saveHitPosition("left", 3)
         end
 
-        ImGui.Separator()
-        ImGui.Text("RIGHT HIT POSITION")
-
         if ImGui.Button("SET RIGHT HIT 1") then
-            uiSaveHit("right", 1)
+            saveHitPosition("right", 1)
         end
 
         if ImGui.Button("SET RIGHT HIT 2") then
-            uiSaveHit("right", 2)
+            saveHitPosition("right", 2)
         end
 
         if ImGui.Button("SET RIGHT HIT 3") then
-            uiSaveHit("right", 3)
+            saveHitPosition("right", 3)
         end
 
         ImGui.Separator()
-        ImGui.Text("GAME CONTROL")
 
-        if ImGui.Button("CHECK GEMS") then
-            uiAction("/score")
+        if ImGui.Button("CLEAR BETS") then
+            clearBets()
         end
 
-        if ImGui.Button("CHECK WINNER") then
-            uiAction("/result")
-        end
-
-        if ImGui.Button("SHOW POSITION") then
-            uiAction("/showpos")
-        end
-
-        if ImGui.Button("RESET POSITION") then
-            uiAction("/resetpos")
+        if ImGui.Button("RESET POSITIONS") then
+            resetPositions()
         end
 
         if ImGui.Button("RESET GAME") then
-            uiAction("/reset")
+            resetGame()
         end
 
+        if ImGui.Button("HIDE UI (F1)") then
+            BJ.visible = false
+        end
     end
 
     ImGui.End()
 end)
 
--- =================================
--- KEYBOARD TOGGLE
--- =================================
-
-AddHook("input", "BJ_UI_TOGGLE", function(key)
-    if key == 112 then
-        visible = not visible
-    end
-end)
-
--- =================================
+-- ==========================================
 -- CHAT COMMAND HOOK
--- =================================
+-- ==========================================
 
-AddHook("OnSendPacket", "BJ_GEMS_CHECKER", function(packetType, packet)
+AddHook("OnSendPacket", "BJ_GEMS_COMMAND", function(packetType, packet)
     if type(packet) ~= "string" then
         return false
     end
 
     local text = packet:match("text|([^|\r\n]*)")
 
-    if not text then
-        return false
-    end
+    if text then
+        text = trim(text)
 
-    text = trim(text)
-
-    if text:match("^/") then
-        command(text)
-        return true
+        if text:sub(1, 1) == "/" then
+            command(text)
+            return true
+        end
     end
 
     return false
 end)
 
-msg("BJ Gems Checker + UI aktif!")
+-- ==========================================
+-- KEYBOARD
+-- ==========================================
+
+AddHook("input", "BJ_GEMS_TOGGLE", function(key)
+    if key == 112 then
+        BJ.visible = not BJ.visible
+        return true
+    end
+    return false
+end)
+
+msg("BJ GEMS CHECKER berhasil dimuat!")
 msg("Tekan F1 untuk hide/show UI.")
 msg("Ketik /menu untuk melihat command.")
