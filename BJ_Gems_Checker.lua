@@ -811,3 +811,93 @@ function onsendpacket(type, str)
 end
 
 msg("AUTO DROP COMMAND LOADED: /wl /d /b /bl.")
+-- ==================================================
+-- AUTO DROP COMMAND + DEBUG
+-- ==================================================
+
+local AUTO_DROP_COMMANDS = {
+    wl = {id = 242, name = "World Lock"},
+    d  = {id = 1796, name = "Diamond Lock"},
+    b  = {id = 7188, name = "Blue Gem Lock"},
+    bl = {id = 7188, name = "Blue Gem Lock"}
+}
+
+local function runAutoDrop(command, amount)
+    local info = AUTO_DROP_COMMANDS[command]
+    local count = tonumber(amount)
+
+    if not info then return false end
+
+    if not count or count < 1 then
+        LogToConsole("`4[DROP] Jumlah tidak valid!")
+        return true
+    end
+
+    local available = inventoryAmount(info.id)
+
+    if available < count then
+        LogToConsole("`4[DROP] Lock tidak cukup!")
+        return true
+    end
+
+    SendPacket(2,
+        "action|dialog_return\n" ..
+        "dialog_name|drop\n" ..
+        "item_drop|" .. info.id .. "|\n" ..
+        "item_count|" .. count
+    )
+
+    LogToConsole(
+        "`2[DROP] Request: `#" ..
+        count .. " " .. info.name
+    )
+
+    return true
+end
+
+-- ==================================================
+-- DEBUG PACKET HANDLER
+-- ==================================================
+
+function onsendpacket(type, str)
+
+    -- DEBUG: cek apakah handler terpanggil
+    LogToConsole(
+        "`2[DEBUG] ONSENDPACKET AKTIF: `w" ..
+        tostring(str)
+    )
+
+    if type(str) ~= "string" then
+        return false
+    end
+
+    local chat = str:match("|text|([^\r\n]+)") or str
+
+    chat = chat:match("^%s*(.-)%s*$") or chat
+
+    local command, amount
+
+    command, amount = chat:match("/(wl)%s+(%d+)%s*$")
+
+    if not command then
+        command, amount = chat:match("/(bl)%s+(%d+)%s*$")
+    end
+
+    if not command then
+        command, amount = chat:match("/(d)%s+(%d+)%s*$")
+    end
+
+    if not command then
+        command, amount = chat:match("/(b)%s+(%d+)%s*$")
+    end
+
+    if command then
+        runAutoDrop(command, amount)
+        return true
+    end
+
+    return false
+end
+
+LogToConsole("`2[BJ] AUTO DROP DEBUG LOADED.")
+LogToConsole("`9Commands: /wl /d /b /bl")
