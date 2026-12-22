@@ -1,23 +1,58 @@
 
 -- BJ GEMS CHECKER
 -- Bothax Creative PS
+-- Position Setup: 1 Bet + 3 Hit Chand per player
 
 local BJ = {
     left = {score = 0, bet = 0},
     right = {score = 0, bet = 0},
-    target = 21
+    target = 21,
+
+    positions = {
+        left = {bet = nil, hit = {}},
+        right = {bet = nil, hit = {}}
+    }
 }
 
 local function msg(text)
-    LogToConsole("`6[BJ] `w" .. text)
+    LogToConsole("`6[BJ] `w" .. tostring(text))
 end
 
 local function trim(s)
     return (s:gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
+local function validSide(side)
+    return side == "left" or side == "right"
+end
+
+local function validXY(x, y)
+    x = tonumber(x)
+    y = tonumber(y)
+
+    if not x or not y or x < 0 or y < 0 then
+        return nil, nil
+    end
+
+    if x % 1 ~= 0 or y % 1 ~= 0 then
+        return nil, nil
+    end
+
+    return x, y
+end
+
+local function showPosition(side, label, pos)
+    if pos then
+        msg(side .. " " .. label .. ": X=" ..
+            pos.x .. " Y=" .. pos.y)
+    else
+        msg(side .. " " .. label .. ": Belum diatur")
+    end
+end
+
 local function command(input)
     local args = {}
+
     for word in input:gmatch("%S+") do
         table.insert(args, word)
     end
@@ -26,13 +61,21 @@ local function command(input)
     local side = args[2]
 
     if cmd == "/menu" then
-        msg("Commands:")
+        msg("=== BJ GEMS CHECKER ===")
         msg("/add left/right yellow blue red green purple")
         msg("/bet left/right amount")
-        msg("/score | /result | /payout left/right | /reset")
+        msg("/betall amount")
+        msg("/score | /result")
+        msg("/payout left/right")
+        msg("/reset | /clearbet")
+        msg("--- POSITION SETUP ---")
+        msg("/setbetpos side x y")
+        msg("/sethitpos side 1/2/3 x y")
+        msg("/showpos")
+        msg("/resetpos")
 
     elseif cmd == "/add" then
-        if not BJ[side] then
+        if not validSide(side) then
             msg("Gunakan left atau right.")
             return
         end
@@ -42,16 +85,21 @@ local function command(input)
 
         for i = 1, 5 do
             local n = tonumber(args[i + 2]) or 0
+
             if n < 0 then n = 0 end
+
             total = total + n * values[i]
         end
 
         BJ[side].score = BJ[side].score + total
-        msg(side .. " mendapat " .. total .. " poin. Total: " .. BJ[side].score)
+
+        msg(side .. " mendapat " .. total ..
+            " poin. Total: " .. BJ[side].score)
 
     elseif cmd == "/bet" then
         local amount = tonumber(args[3])
-        if not BJ[side] or not amount or amount < 0 then
+
+        if not validSide(side) or not amount or amount < 0 then
             msg("Format: /bet left/right jumlah_DL")
             return
         end
@@ -59,8 +107,105 @@ local function command(input)
         BJ[side].bet = amount
         msg("Bet " .. side .. ": " .. amount .. " DL")
 
+    elseif cmd == "/betall" then
+        local amount = tonumber(args[2])
+
+        if not amount or amount < 0 then
+            msg("Format: /betall jumlah_DL")
+            return
+        end
+
+        BJ.left.bet = amount
+        BJ.right.bet = amount
+
+        msg("Bet kedua pemain: " .. amount .. " DL")
+
+    elseif cmd == "/clearbet" then
+        BJ.left.bet = 0
+        BJ.right.bet = 0
+        msg("Semua bet dihapus.")
+
+    -- SET BET POSITION
+    elseif cmd == "/setbetpos" then
+        if not validSide(side) then
+            msg("Format: /setbetpos left/right x y")
+            return
+        end
+
+        local x, y = validXY(args[3], args[4])
+
+        if not x then
+            msg("Koordinat tidak valid.")
+            return
+        end
+
+        BJ.positions[side].bet = {x = x, y = y}
+
+        msg("Bet position " .. side ..
+            " disimpan: X=" .. x .. " Y=" .. y)
+
+    -- SET THREE HIT POSITIONS
+    elseif cmd == "/sethitpos" then
+        if not validSide(side) then
+            msg("Gunakan left atau right.")
+            return
+        end
+
+        local slot = tonumber(args[3])
+
+        if not slot or slot < 1 or slot > 3 or slot % 1 ~= 0 then
+            msg("Slot hit hanya 1, 2, atau 3.")
+            return
+        end
+
+        local x, y = validXY(args[4], args[5])
+
+        if not x then
+            msg("Koordinat tidak valid.")
+            return
+        end
+
+        BJ.positions[side].hit[slot] = {
+            x = x,
+            y = y
+        }
+
+        msg("Hit position " .. side ..
+            " #" .. slot .. " disimpan: X=" ..
+            x .. " Y=" .. y)
+
+    -- SHOW ALL POSITIONS
+    elseif cmd == "/showpos" then
+        msg("=== PLAYER LEFT ===")
+
+        showPosition("LEFT", "BET",
+            BJ.positions.left.bet)
+
+        for i = 1, 3 do
+            showPosition("LEFT", "HIT " .. i,
+                BJ.positions.left.hit[i])
+        end
+
+        msg("=== PLAYER RIGHT ===")
+
+        showPosition("RIGHT", "BET",
+            BJ.positions.right.bet)
+
+        for i = 1, 3 do
+            showPosition("RIGHT", "HIT " .. i,
+                BJ.positions.right.hit[i])
+        end
+
+    -- RESET POSITIONS
+    elseif cmd == "/resetpos" then
+        BJ.positions.left = {bet = nil, hit = {}}
+        BJ.positions.right = {bet = nil, hit = {}}
+
+        msg("Semua posisi berhasil dihapus.")
+
     elseif cmd == "/score" then
-        msg("LEFT: " .. BJ.left.score .. " | RIGHT: " .. BJ.right.score)
+        msg("LEFT: " .. BJ.left.score ..
+            " | RIGHT: " .. BJ.right.score)
 
     elseif cmd == "/result" then
         local l = BJ.left.score
@@ -87,25 +232,28 @@ local function command(input)
         end
 
     elseif cmd == "/payout" then
-        if side ~= "left" and side ~= "right" then
+        if not validSide(side) then
             msg("Format: /payout left atau /payout right")
             return
         end
 
         local pot = BJ.left.bet + BJ.right.bet
         local tax = pot * 0.05
+        local net = pot - tax
+
         msg("Total pot: " .. pot .. " DL")
         msg("Pajak 5%: " .. tax .. " DL")
-        msg("Payout bersih: " .. (pot - tax) .. " DL")
+        msg("Hadiah bersih: " .. net .. " DL")
         msg("Pemenang: " .. side)
-        msg("Perhitungan saja. Tidak ada transfer DL otomatis.")
+        msg("Perhitungan saja, tidak ada transfer otomatis.")
 
     elseif cmd == "/reset" then
         BJ.left.score = 0
         BJ.right.score = 0
         BJ.left.bet = 0
         BJ.right.bet = 0
-        msg("Data berhasil di-reset!")
+
+        msg("Data permainan berhasil di-reset!")
     end
 end
 
@@ -115,6 +263,7 @@ AddHook("OnSendPacket", "BJ_GEMS_CHECKER", function(packetType, packet)
     end
 
     local text = packet:match("text|([^|\r\n]*)")
+
     if not text then
         return false
     end
@@ -129,4 +278,5 @@ AddHook("OnSendPacket", "BJ_GEMS_CHECKER", function(packetType, packet)
     return false
 end)
 
-msg("BJ Gems Checker aktif! Ketik /menu")
+msg("BJ Gems Checker aktif!")
+msg("Ketik /menu untuk melihat perintah.")
