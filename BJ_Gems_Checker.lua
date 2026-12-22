@@ -384,9 +384,8 @@ end
 -- ==================================================
 -- AUTO DROP COMMAND
 -- /wl 10 = WORLD LOCK
--- /d 5    = DIAMOND LOCK
--- /b 2    = BLUE GEM LOCK
--- /bl 2   = BLUE GEM LOCK
+-- /d 5   = DIAMOND LOCK
+-- /bl 2  = BLUE GEM LOCK
 -- ==================================================
 
 local function processDropCommand(commandText)
@@ -416,7 +415,7 @@ local function processDropCommand(commandText)
         itemID = BJ.dlID
         itemName = "DIAMOND LOCK"
 
-    elseif command == "/b" or command == "/bl" then
+    elseif command == "/bl" then
         itemID = BJ.bglID
         itemName = "BLUE GEM LOCK"
 
@@ -447,9 +446,9 @@ end
 -- AUTO DROP HOOK
 -- ==================================================
 
-AddHook("onsendpacket", "BJ_AUTO_DROP_COMMAND", function(type, packet)
+AddHook("onsendpacket", "BJ_AUTO_DROP_COMMAND", function(packetType, packet)
 
-    if type ~= 2 or type(packet) ~= "string" then
+    if packetType ~= 2 or type(packet) ~= "string" then
         return false
     end
 
@@ -820,6 +819,5 @@ msg("PAYOUT LEFT / RIGHT LOCATIONS READY.")
 msg("AUTO DROP COMMAND READY.")
 msg("/wl N = WORLD LOCK.")
 msg("/d N = DIAMOND LOCK.")
-msg("/b N = BLUE GEM LOCK.")
 msg("/bl N = BLUE GEM LOCK.")
 msg("F1 = HIDE / SHOW GUI.")
