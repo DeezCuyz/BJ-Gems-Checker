@@ -5,6 +5,7 @@
 -- AUTO GEMS SCANNER + BLACKJACK
 -- SEPARATE BET & PAYOUT LOCATIONS
 -- AUTO DROP COMMAND
+-- GEMS PUBLIC CHAT
 -- NO BLACK BGL
 -- ==================================================
 
@@ -251,6 +252,26 @@ end
 
 local function getPayout()
     return math.max(0, BJ.totalBet - getTax())
+end
+
+-- ==================================================
+-- GEMS PUBLIC CHAT
+-- BASED ON PLAYER RECEIVED SCORE
+-- ==================================================
+
+local function sendGemsStatus()
+    local leftGems = BJ.left.score
+    local rightGems = BJ.right.score
+
+    local chatMessage =
+        "LEFT (" .. leftGems .. ") | RIGHT (" .. rightGems .. ")"
+
+    SendPacket(2,
+        "action|input\n" ..
+        "|text|" .. chatMessage
+    )
+
+    msg("PLAYER GEMS SCORE SENT.")
 end
 
 -- ==================================================
@@ -684,6 +705,15 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
 
         ImGui.Separator()
 
+        -- GEMS PUBLIC CHAT BUTTON
+        ImGui.Text("PUBLIC GEMS STATUS")
+
+        if ImGui.Button("GEMS") then
+            sendGemsStatus()
+        end
+
+        ImGui.Separator()
+
         ImGui.Text("BET BOX LOCATIONS")
 
         ImGui.Text(
@@ -816,6 +846,7 @@ msg("BJ GEMS CHECKER AUTO LOADED.")
 msg("NO BLACK BGL FEATURES.")
 msg("BET LEFT / RIGHT LOCATIONS READY.")
 msg("PAYOUT LEFT / RIGHT LOCATIONS READY.")
+msg("GEMS PUBLIC CHAT READY.")
 msg("AUTO DROP COMMAND READY.")
 msg("/wl N = WORLD LOCK.")
 msg("/d N = DIAMOND LOCK.")
