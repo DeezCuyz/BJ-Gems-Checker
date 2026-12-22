@@ -2,9 +2,11 @@
 -- ==============================================
 -- BJ GEMS CHECKER AUTO
 -- Bothax Creative PS
--- Automatic Gems Scanner
--- TOTAL BET SYSTEM
--- BET TAX: 5%
+-- AUTO GEMS SCANNER
+-- TOTAL BET: DL + BGL
+-- TAX: 5%
+-- DUAL PAYOUT LOCATION
+-- PAYOUT: FINDPATH + DROP DL
 -- ==============================================
 
 local BJ = {
@@ -14,6 +16,7 @@ local BJ = {
 
     target = 21,
     gemsID = 112,
+    dlID = 1796,
 
     totalBet = 0,
 
@@ -27,6 +30,14 @@ local BJ = {
         centerX = nil
     },
 
+    payoutLeft = nil,
+    payoutRight = nil,
+    nextPayout = "left",
+
+    payoutDone = false,
+    payoutPending = nil,
+    payoutFrames = 0,
+
     seen = {}
 }
 
@@ -38,7 +49,7 @@ local function msg(text)
     LogToConsole("`6[BJ] `w" .. tostring(text))
 end
 
-local function getPlayerTile()
+local function getPlayerPosition()
     if type(GetLocal) ~= "function" then
         return nil
     end
@@ -49,14 +60,20 @@ local function getPlayerTile()
         return nil
     end
 
-    return math.floor(player.pos.x / 32)
+    return {
+        x = math.floor(player.pos.x / 32),
+        y = math.floor(player.pos.y / 32)
+    }
+end
+
+local function getPlayerTile()
+    local pos = getPlayerPosition()
+    if not pos then return nil end
+    return pos.x
 end
 
 local function inArea(x, center)
-    if center == nil then
-        return false
-    end
-
+    if center == nil then return false end
     return x >= center - 1 and x <= center + 1
 end
 
@@ -64,23 +81,29 @@ local function getOwner(x)
     local left = inArea(x, BJ.left.centerX)
     local right = inArea(x, BJ.right.centerX)
 
-    if left and right then
-        return nil
-    end
-
-    if left then
-        return "left"
-    end
-
-    if right then
-        return "right"
-    end
+    if left and right then return nil end
+    if left then return "left" end
+    if right then return "right" end
 
     return nil
 end
 
 -- ==============================================
--- SET AREA
+-- FORMAT LOCKS
+-- 1 BGL = 100 DL
+-- ==============================================
+
+local function formatLocks(amount)
+    amount = math.floor(amount or 0)
+
+    local bgl = math.floor(amount / 100)
+    local dl = amount % 100
+
+    return bgl .. " BGL + " .. dl .. " DL"
+end
+
+-- ==============================================
+-- SET GAME AREA
 -- ==============================================
 
 local function setArea(side)
@@ -94,11 +117,60 @@ local function setArea(side)
     if side == "left" then
         BJ.left.centerX = x
         msg("LEFT AREA SET: X " .. (x - 1) .. " - " .. (x + 1))
-
-    elseif side == "right" then
+    else
         BJ.right.centerX = x
         msg("RIGHT AREA SET: X " .. (x - 1) .. " - " .. (x + 1))
     end
+end
+
+-- ==============================================
+-- PAYOUT LOCATION
+-- ==============================================
+
+local function setPayoutLocation()
+    local pos = getPlayerPosition()
+
+    if not pos then
+        msg("Gagal membaca posisi player.")
+        return
+    end
+
+    if BJ.nextPayout == "left" then
+        BJ.payoutLeft = {
+            x = pos.x,
+            y = pos.y
+        }
+
+        BJ.nextPayout = "right"
+
+        msg(
+            "LEFT PAYOUT LOCATION SAVED: X=" ..
+            pos.x .. " Y=" .. pos.y
+        )
+    else
+        BJ.payoutRight = {
+            x = pos.x,
+            y = pos.y
+        }
+
+        BJ.nextPayout = "left"
+
+        msg(
+            "RIGHT PAYOUT LOCATION SAVED: X=" ..
+            pos.x .. " Y=" .. pos.y
+        )
+    end
+end
+
+local function resetPayoutLocation()
+    BJ.payoutLeft = nil
+    BJ.payoutRight = nil
+    BJ.nextPayout = "left"
+
+    BJ.payoutPending = nil
+    BJ.payoutFrames = 0
+
+    msg("PAYOUT LOCATIONS RESET.")
 end
 
 -- ==============================================
@@ -115,7 +187,6 @@ local function scanGems()
         return
     end
 
-    -- Abaikan object yang sudah ada saat startup.
     if not BJ.initialized then
         for _, obj in pairs(objects) do
             if tonumber(obj.id) == BJ.gemsID and obj.oid ~= nil then
@@ -143,66 +214,21 @@ local function scanGems()
                 local owner = getOwner(x)
 
                 if amount > 0 and owner then
-                    BJ[owner].score = BJ[owner].score + amount
+                    BJ[owner].score =
+                        BJ[owner].score + amount
 
                     msg(
                         string.upper(owner) ..
                         " +" .. amount ..
-                        " | SCORE: " .. BJ[owner].score ..
-                        " | X: " .. x ..
-                        " | OID: " .. oid
+                        " | SCORE: " .. BJ[owner].score
                     )
 
                 elseif amount > 0 then
-                    msg(
-                        "Gems di luar area: X=" ..
-                        x .. " AMOUNT=" .. amount
-                    )
+                    msg("Gems di luar area: X=" .. x)
                 end
             end
         end
     end
-end
-
--- ==============================================
--- GAME FUNCTIONS
--- ==============================================
-
-local function resetScore()
-    BJ.left.score = 0
-    BJ.right.score = 0
-
-    BJ.seen = {}
-    BJ.initialized = false
-
-    msg("Score berhasil di-reset.")
-end
-
-local function resetBets()
-    BJ.totalBet = 0
-    msg("Total bet berhasil di-reset.")
-end
-
-local function resetAreas()
-    BJ.left.centerX = nil
-    BJ.right.centerX = nil
-
-    msg("Area Left dan Right dihapus.")
-end
-
-local function resetAll()
-    BJ.left.score = 0
-    BJ.right.score = 0
-
-    BJ.totalBet = 0
-
-    BJ.left.centerX = nil
-    BJ.right.centerX = nil
-
-    BJ.seen = {}
-    BJ.initialized = false
-
-    msg("Game dan area berhasil di-reset.")
 end
 
 -- ==============================================
@@ -216,21 +242,17 @@ local function result()
     local leftBust = l > BJ.target
     local rightBust = r > BJ.target
 
-    -- Pemain yang belum melewati 21 diprioritaskan.
     if not leftBust and rightBust then
         return "LEFT WIN"
-
     elseif leftBust and not rightBust then
         return "RIGHT WIN"
     end
 
-    -- Jika status sama, bandingkan jarak ke 21.
     local leftDistance = math.abs(BJ.target - l)
     local rightDistance = math.abs(BJ.target - r)
 
     if leftDistance < rightDistance then
         return "LEFT WIN"
-
     elseif rightDistance < leftDistance then
         return "RIGHT WIN"
     end
@@ -239,13 +261,18 @@ local function result()
 end
 
 -- ==============================================
--- TOTAL BET SYSTEM
+-- BET SYSTEM
+-- 1 BGL = 100 DL
 -- ==============================================
 
-local function addTotalBet(amount)
-    BJ.totalBet = BJ.totalBet + amount
+local function addDL()
+    BJ.totalBet = BJ.totalBet + 1
+    msg("BET +1 DL | TOTAL: " .. formatLocks(BJ.totalBet))
+end
 
-    msg("TOTAL BET: " .. BJ.totalBet)
+local function addBGL()
+    BJ.totalBet = BJ.totalBet + 100
+    msg("BET +1 BGL | TOTAL: " .. formatLocks(BJ.totalBet))
 end
 
 local function getTax()
@@ -256,25 +283,266 @@ local function getWinnerReceives()
     return BJ.totalBet - getTax()
 end
 
-local function payout(side)
-    local tax = getTax()
-    local receives = getWinnerReceives()
+-- ==============================================
+-- INVENTORY CHECK
+-- ==============================================
 
-    msg("==========================")
-    msg("WINNER: " .. tostring(side))
-    msg("TOTAL BET: " .. BJ.totalBet)
-    msg("BET TAX 5%: " .. tax)
-    msg("WINNER RECEIVES: " .. receives)
-    msg("==========================")
+local function getDL()
+    if type(GetInventory) ~= "function" then
+        return nil
+    end
+
+    local ok, inventory = pcall(GetInventory)
+
+    if not ok or type(inventory) ~= "table" then
+        return nil
+    end
+
+    for _, item in pairs(inventory) do
+        if tonumber(item.id) == BJ.dlID then
+            return tonumber(item.amount) or 0
+        end
+    end
+
+    return 0
 end
 
 -- ==============================================
--- GUI - ORIGINAL UI PRESERVED
+-- START PAYOUT
+-- ==============================================
+
+local function startPayout(side)
+    if BJ.payoutDone then
+        msg("PAYOUT SUDAH DIPROSES UNTUK RONDE INI.")
+        return
+    end
+
+    if BJ.payoutPending then
+        msg("PAYOUT SEDANG BERJALAN.")
+        return
+    end
+
+    if BJ.totalBet <= 0 then
+        msg("TOTAL BET MASIH KOSONG.")
+        return
+    end
+
+    local winner = result()
+
+    if winner ~= side .. " WIN" then
+        msg("PEMBAYARAN DIBATALKAN. " .. winner)
+        return
+    end
+
+    local location
+
+    if side == "LEFT" then
+        location = BJ.payoutLeft
+    else
+        location = BJ.payoutRight
+    end
+
+    if not location then
+        msg("PAYOUT LOCATION " .. side .. " BELUM DISET.")
+        return
+    end
+
+    local amount = getWinnerReceives()
+
+    if amount <= 0 then
+        msg("JUMLAH PAYOUT TIDAK VALID.")
+        return
+    end
+
+    local available = getDL()
+
+    if available == nil then
+        msg("GAGAL MEMBACA INVENTORY.")
+        return
+    end
+
+    if available < amount then
+        msg(
+            "DL TIDAK CUKUP! BUTUH " ..
+            amount .. " DL, TERSEDIA " .. available
+        )
+        return
+    end
+
+    if type(FindPath) ~= "function" then
+        msg("FUNGSI FindPath TIDAK TERSEDIA.")
+        return
+    end
+
+    BJ.payoutPending = {
+        side = side,
+        location = location,
+        amount = amount
+    }
+
+    BJ.payoutFrames = 0
+
+    msg("==========================")
+    msg("START PAYOUT " .. side)
+    msg("TOTAL BET: " .. formatLocks(BJ.totalBet))
+    msg("TAX 5%: " .. formatLocks(getTax()))
+    msg("DROP: " .. amount .. " DL")
+    msg(
+        "DESTINATION: X=" ..
+        location.x .. " Y=" .. location.y
+    )
+    msg("MENJALANKAN FINDPATH...")
+    msg("==========================")
+
+    local ok, pathResult = pcall(
+        FindPath,
+        location.x,
+        location.y
+    )
+
+    if not ok or pathResult == false then
+        BJ.payoutPending = nil
+        msg("GAGAL MENJALANKAN FINDPATH.")
+        return
+    end
+end
+
+-- ==============================================
+-- PAYOUT PROCESS
+-- CHECK POSITION BEFORE DROP
+-- ==============================================
+
+local function processPayout()
+    if not BJ.payoutPending then return end
+
+    BJ.payoutFrames = BJ.payoutFrames + 1
+
+    -- Timeout agar tidak menunggu selamanya.
+    if BJ.payoutFrames > 600 then
+        BJ.payoutPending = nil
+        msg("PAYOUT TIMEOUT. PERIKSA POSISI PLAYER.")
+        return
+    end
+
+    local pending = BJ.payoutPending
+    local pos = getPlayerPosition()
+
+    if not pos then return end
+
+    -- Tunggu sampai karakter berada di tile tujuan.
+    if pos.x ~= pending.location.x
+    or pos.y ~= pending.location.y then
+        return
+    end
+
+    local available = getDL()
+
+    if available == nil then
+        BJ.payoutPending = nil
+        msg("GAGAL MEMBACA INVENTORY. DROP DIBATALKAN.")
+        return
+    end
+
+    if available < pending.amount then
+        BJ.payoutPending = nil
+        msg("DL TIDAK CUKUP SAAT AKAN DROP.")
+        return
+    end
+
+    if type(SendPacket) ~= "function" then
+        BJ.payoutPending = nil
+        msg("SendPacket TIDAK TERSEDIA.")
+        return
+    end
+
+    msg("POSISI TUJUAN TERCAPAI.")
+    msg("MENGIRIM PERINTAH DROP " .. pending.amount .. " DL.")
+
+    local packet =
+        "action|dialog_return\n" ..
+        "dialog_name|drop\n" ..
+        "item_drop|" .. BJ.dlID .. "|\n" ..
+        "item_count|" .. pending.amount
+
+    local ok = pcall(SendPacket, 2, packet)
+
+    if not ok then
+        BJ.payoutPending = nil
+        msg("GAGAL MENGIRIM PERINTAH DROP.")
+        return
+    end
+
+    -- Ini hanya menandai packet telah dikirim,
+    -- bukan bukti server menerima drop.
+    BJ.payoutDone = true
+    BJ.payoutPending = nil
+
+    msg("PERINTAH DROP TELAH DIKIRIM.")
+    msg("PERIKSA WORLD DAN INVENTORY UNTUK KONFIRMASI.")
+end
+
+-- ==============================================
+-- RESET FUNCTIONS
+-- ==============================================
+
+local function resetScore()
+    BJ.left.score = 0
+    BJ.right.score = 0
+
+    BJ.seen = {}
+    BJ.initialized = false
+    BJ.payoutDone = false
+    BJ.payoutPending = nil
+
+    msg("SCORE RESET.")
+end
+
+local function resetBets()
+    BJ.totalBet = 0
+    BJ.payoutDone = false
+    BJ.payoutPending = nil
+
+    msg("TOTAL BET RESET.")
+end
+
+local function resetAreas()
+    BJ.left.centerX = nil
+    BJ.right.centerX = nil
+
+    msg("GAME AREAS RESET.")
+end
+
+local function resetAll()
+    BJ.left.score = 0
+    BJ.right.score = 0
+
+    BJ.totalBet = 0
+
+    BJ.left.centerX = nil
+    BJ.right.centerX = nil
+
+    BJ.payoutLeft = nil
+    BJ.payoutRight = nil
+    BJ.nextPayout = "left"
+
+    BJ.payoutDone = false
+    BJ.payoutPending = nil
+    BJ.payoutFrames = 0
+
+    BJ.seen = {}
+    BJ.initialized = false
+
+    msg("ALL SETTINGS RESET.")
+end
+
+-- ==============================================
+-- GUI
 -- ==============================================
 
 AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
 
     scanGems()
+    processPayout()
 
     if not BJ.visible then
         return
@@ -288,11 +556,10 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
         ImGui.Text("GEMS ITEM ID: 112")
         ImGui.Text("AMOUNT = GEMS VALUE")
 
-        if BJ.autoScan then
-            ImGui.Text("AUTO SCAN: ON")
-        else
-            ImGui.Text("AUTO SCAN: OFF")
-        end
+        ImGui.Text(
+            "AUTO SCAN: " ..
+            (BJ.autoScan and "ON" or "OFF")
+        )
 
         if ImGui.Button("TOGGLE AUTO SCAN") then
             BJ.autoScan = not BJ.autoScan
@@ -350,23 +617,71 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
 
         ImGui.Separator()
 
-        -- TOTAL BET
-        ImGui.Text("BET SETTINGS")
+        -- PAYOUT LOCATION
+        ImGui.Text("PAYOUT LOCATION SETTINGS")
 
-        if ImGui.Button("TOTAL BET +100") then
-            addTotalBet(100)
+        if BJ.payoutLeft then
+            ImGui.Text(
+                "LEFT: X=" .. BJ.payoutLeft.x ..
+                " Y=" .. BJ.payoutLeft.y
+            )
+        else
+            ImGui.Text("LEFT LOCATION: NOT SET")
         end
 
-        ImGui.Text("TOTAL BET: " .. BJ.totalBet)
-        ImGui.Text("TAX 5%: " .. getTax())
-        ImGui.Text("WINNER RECEIVES: " .. getWinnerReceives())
+        if BJ.payoutRight then
+            ImGui.Text(
+                "RIGHT: X=" .. BJ.payoutRight.x ..
+                " Y=" .. BJ.payoutRight.y
+            )
+        else
+            ImGui.Text("RIGHT LOCATION: NOT SET")
+        end
+
+        ImGui.Text("NEXT SAVE: " .. string.upper(BJ.nextPayout))
+
+        if ImGui.Button("SET PAYOUT LOCATION") then
+            setPayoutLocation()
+        end
+
+        if ImGui.Button("RESET PAYOUT LOCATION") then
+            resetPayoutLocation()
+        end
+
+        ImGui.Separator()
+
+        -- BET SETTINGS
+        ImGui.Text("BET SETTINGS")
+
+        if ImGui.Button("+1 DL") then
+            addDL()
+        end
+
+        if ImGui.Button("+1 BGL") then
+            addBGL()
+        end
+
+        ImGui.Text("TOTAL BET: " .. formatLocks(BJ.totalBet))
+        ImGui.Text("TAX 5%: " .. formatLocks(getTax()))
+        ImGui.Text(
+            "WINNER RECEIVES: " ..
+            formatLocks(getWinnerReceives())
+        )
+
+        if BJ.payoutDone then
+            ImGui.Text("PAYOUT STATUS: PROCESSED")
+        elseif BJ.payoutPending then
+            ImGui.Text("PAYOUT STATUS: IN PROGRESS")
+        else
+            ImGui.Text("PAYOUT STATUS: WAITING")
+        end
 
         if ImGui.Button("PAYOUT LEFT") then
-            payout("LEFT")
+            startPayout("LEFT")
         end
 
         if ImGui.Button("PAYOUT RIGHT") then
-            payout("RIGHT")
+            startPayout("RIGHT")
         end
 
         ImGui.Separator()
@@ -415,8 +730,11 @@ end)
 -- ==============================================
 
 msg("BJ GEMS CHECKER AUTO LOADED!")
-msg("Set LEFT dan RIGHT area sebelum bermain.")
-msg("Set area dari tile tengah untuk cakupan 3 tile.")
-msg("TOTAL BET SYSTEM ACTIVE.")
+msg("GEMS SCANNER ACTIVE.")
+msg("1 BGL = 100 DL IN BET CALCULATION.")
+msg("BET BUTTONS: +1 DL / +1 BGL.")
 msg("BET TAX: 5%.")
+msg("SET PAYOUT LOCATION: LEFT THEN RIGHT.")
+msg("PAYOUT: FINDPATH + DROP DL.")
+msg("TEST IN PRIVATE WORLD FIRST.")
 msg("F1 = HIDE / SHOW GUI.")
