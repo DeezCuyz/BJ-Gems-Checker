@@ -144,9 +144,9 @@ local function formatLocks(amount)
 end
 
 -- ==========================================================
--- TOTAL GEMS ON FLOOR
--- READ ALL OBJECTS BY AMOUNT
--- OID IS NOT USED FOR SCORE
+-- GEMS SCANNER
+-- READ OBJECT POSITION DIRECTLY AS TILE X
+-- COUNT TOTAL AMOUNT, NOT OID
 -- ==========================================================
 
 local function getFloorGems()
@@ -162,13 +162,20 @@ local function getFloorGems()
     end
 
     for _, obj in pairs(objects) do
-        if tonumber(obj.id) == BJ.gemsID and
-           obj.pos then
+        if tonumber(obj.id) == BJ.gemsID and obj.pos then
 
             local amount = tonumber(obj.amount) or 0
 
             if amount > 0 then
-                local tileX = math.floor(obj.pos.x / 32)
+
+                -- IMPORTANT:
+                -- OBJECT POS X IS READ DIRECTLY
+                -- DO NOT DIVIDE BY 32 HERE
+
+                local tileX = math.floor(
+                    tonumber(obj.pos.x) or 0
+                )
+
                 local owner = getOwner(tileX)
 
                 if owner then
@@ -215,8 +222,8 @@ local function captureBaseline()
 end
 
 -- ==========================================================
--- GEMS SCANNER
--- TOTAL AMOUNT - BASELINE
+-- SCAN GEMS
+-- SCORE = FLOOR TOTAL - BASELINE
 -- ==========================================================
 
 local function scanGems()
@@ -250,14 +257,15 @@ local function scanGems()
     BJ.left.floorTotal = totals.left
     BJ.right.floorTotal = totals.right
 
-    local leftScore =
+    BJ.left.score = math.max(
+        0,
         totals.left - BJ.left.baseline
+    )
 
-    local rightScore =
+    BJ.right.score = math.max(
+        0,
         totals.right - BJ.right.baseline
-
-    BJ.left.score = math.max(0, leftScore)
-    BJ.right.score = math.max(0, rightScore)
+    )
 end
 
 -- ==========================================================
@@ -361,7 +369,6 @@ end
 
 -- ==========================================================
 -- GEMS PUBLIC BUBBLE CHAT
--- SHOW BOTH PLAYERS IN ONE MESSAGE
 -- ==========================================================
 
 local function sendGemsStatus()
@@ -1057,6 +1064,7 @@ end)
 
 msg("BJ GEMS CHECKER AUTO LOADED.")
 msg("TOTAL GEMS BASELINE SCANNER READY.")
+msg("OBJECT POS X READ DIRECTLY.")
 msg("NO BLACK BGL FEATURES.")
 msg("BET LEFT / RIGHT LOCATIONS READY.")
 msg("PAYOUT LEFT / RIGHT LOCATIONS READY.")
