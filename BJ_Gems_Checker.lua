@@ -7,6 +7,8 @@
 -- TAX: 5%
 -- DUAL PAYOUT LOCATION
 -- PAYOUT: FINDPATH + DROP DL
+-- DROP PACKET FORMAT FIX
+-- INVENTORY PAYOUT CONFIRMATION
 -- ==============================================
 
 local BJ = {
@@ -37,6 +39,9 @@ local BJ = {
     payoutDone = false,
     payoutPending = nil,
     payoutFrames = 0,
+
+    payoutAwaiting = nil,
+    payoutWaitFrames = 0,
 
     seen = {}
 }
@@ -169,6 +174,8 @@ local function resetPayoutLocation()
 
     BJ.payoutPending = nil
     BJ.payoutFrames = 0
+    BJ.payoutAwaiting = nil
+    BJ.payoutWaitFrames = 0
 
     msg("PAYOUT LOCATIONS RESET.")
 end
@@ -313,12 +320,12 @@ end
 
 local function startPayout(side)
     if BJ.payoutDone then
-        msg("PAYOUT SUDAH DIPROSES UNTUK RONDE INI.")
+        msg("PAYOUT SUDAH DIKONFIRMASI.")
         return
     end
 
-    if BJ.payoutPending then
-        msg("PAYOUT SEDANG BERJALAN.")
+    if BJ.payoutPending or BJ.payoutAwaiting then
+        msg("PAYOUT SEDANG DIPROSES.")
         return
     end
 
@@ -391,10 +398,9 @@ local function startPayout(side)
         "DESTINATION: X=" ..
         location.x .. " Y=" .. location.y
     )
-    msg("MENJALANKAN FINDPATH DELAY 100...")
+    msg("MENJALANKAN FINDPATH...")
     msg("==========================")
 
-    -- FINDPATH DIAGNOSTIC
     local ok, pathResult = pcall(
         FindPath,
         location.x,
@@ -404,16 +410,13 @@ local function startPayout(side)
 
     if not ok then
         BJ.payoutPending = nil
-
         msg("ERROR FINDPATH: " .. tostring(pathResult))
         return
     end
 
     if pathResult == false then
         BJ.payoutPending = nil
-
         msg("FINDPATH FALSE: JALUR TIDAK DITEMUKAN.")
-        msg("PERIKSA KOORDINAT DAN JALUR KE TUJUAN.")
         return
     end
 
@@ -423,10 +426,41 @@ end
 
 -- ==============================================
 -- PAYOUT PROCESS
--- CHECK POSITION BEFORE DROP
+-- DROP PACKET FORMAT FIX
 -- ==============================================
 
 local function processPayout()
+
+    -- CEK KONFIRMASI INVENTORY SETELAH DROP
+    if BJ.payoutAwaiting then
+        BJ.payoutWaitFrames = BJ.payoutWaitFrames + 1
+
+        local currentDL = getDL()
+
+        if currentDL ~= nil
+        and currentDL < BJ.payoutAwaiting.beforeDL then
+
+            BJ.payoutDone = true
+            BJ.payoutAwaiting = nil
+            BJ.payoutWaitFrames = 0
+
+            msg("PAYOUT TERKONFIRMASI!")
+            msg("JUMLAH DL DI INVENTORY BERKURANG.")
+            return
+        end
+
+        if BJ.payoutWaitFrames > 90 then
+            BJ.payoutAwaiting = nil
+            BJ.payoutWaitFrames = 0
+
+            msg("DROP BELUM TERKONFIRMASI.")
+            msg("INVENTORY DL TIDAK BERKURANG.")
+            msg("PERIKSA POSISI DAN COBA LAGI.")
+        end
+
+        return
+    end
+
     if not BJ.payoutPending then return end
 
     BJ.payoutFrames = BJ.payoutFrames + 1
@@ -451,7 +485,7 @@ local function processPayout()
 
     if available == nil then
         BJ.payoutPending = nil
-        msg("GAGAL MEMBACA INVENTORY. DROP DIBATALKAN.")
+        msg("GAGAL MEMBACA INVENTORY.")
         return
     end
 
@@ -468,28 +502,41 @@ local function processPayout()
     end
 
     msg("POSISI TUJUAN TERCAPAI.")
-    msg("MENGIRIM PERINTAH DROP " .. pending.amount .. " DL.")
+    msg("MENGIRIM DROP DIALOG DL...")
 
+    -- FORMAT PACKET DIPERBAIKI:
+    -- ADA SPASI SEBELUM SETIAP FIELD DIALOG
     local packet =
         "action|dialog_return\n" ..
-        "dialog_name|drop\n" ..
-        "item_drop|" .. BJ.dlID .. "|\n" ..
-        "item_count|" .. pending.amount
+        " dialog_name|drop\n" ..
+        " item_drop|" .. BJ.dlID .. "|\n" ..
+        " item_count|" .. pending.amount
 
-    local ok, packetError = pcall(SendPacket, 2, packet)
+    local ok, packetError = pcall(
+        SendPacket,
+        2,
+        packet
+    )
 
     if not ok then
         BJ.payoutPending = nil
-        msg("GAGAL MENGIRIM PERINTAH DROP: " .. tostring(packetError))
+        msg("ERROR SENDPACKET: " .. tostring(packetError))
         return
     end
 
-    -- Packet terkirim belum berarti server mengonfirmasi drop.
-    BJ.payoutDone = true
-    BJ.payoutPending = nil
+    -- Tunggu inventory berubah sebelum status berhasil.
+    BJ.payoutAwaiting = {
+        beforeDL = available,
+        amount = pending.amount,
+        side = pending.side
+    }
 
-    msg("PERINTAH DROP TELAH DIKIRIM.")
-    msg("PERIKSA WORLD DAN INVENTORY UNTUK KONFIRMASI.")
+    BJ.payoutWaitFrames = 0
+    BJ.payoutPending = nil
+    BJ.payoutFrames = 0
+
+    msg("DROP PACKET TERKIRIM.")
+    msg("MENUNGGU KONFIRMASI INVENTORY...")
 end
 
 -- ==============================================
@@ -502,18 +549,24 @@ local function resetScore()
 
     BJ.seen = {}
     BJ.initialized = false
+
     BJ.payoutDone = false
     BJ.payoutPending = nil
+    BJ.payoutAwaiting = nil
     BJ.payoutFrames = 0
+    BJ.payoutWaitFrames = 0
 
     msg("SCORE RESET.")
 end
 
 local function resetBets()
     BJ.totalBet = 0
+
     BJ.payoutDone = false
     BJ.payoutPending = nil
+    BJ.payoutAwaiting = nil
     BJ.payoutFrames = 0
+    BJ.payoutWaitFrames = 0
 
     msg("TOTAL BET RESET.")
 end
@@ -540,7 +593,10 @@ local function resetAll()
 
     BJ.payoutDone = false
     BJ.payoutPending = nil
+    BJ.payoutAwaiting = nil
+
     BJ.payoutFrames = 0
+    BJ.payoutWaitFrames = 0
 
     BJ.seen = {}
     BJ.initialized = false
@@ -674,15 +730,18 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
 
         ImGui.Text("TOTAL BET: " .. formatLocks(BJ.totalBet))
         ImGui.Text("TAX 5%: " .. formatLocks(getTax()))
+
         ImGui.Text(
             "WINNER RECEIVES: " ..
             formatLocks(getWinnerReceives())
         )
 
         if BJ.payoutDone then
-            ImGui.Text("PAYOUT STATUS: PROCESSED")
+            ImGui.Text("PAYOUT STATUS: CONFIRMED")
+        elseif BJ.payoutAwaiting then
+            ImGui.Text("PAYOUT STATUS: WAITING INVENTORY")
         elseif BJ.payoutPending then
-            ImGui.Text("PAYOUT STATUS: IN PROGRESS")
+            ImGui.Text("PAYOUT STATUS: FINDPATH")
         else
             ImGui.Text("PAYOUT STATUS: WAITING")
         end
@@ -747,5 +806,7 @@ msg("BET BUTTONS: +1 DL / +1 BGL.")
 msg("BET TAX: 5%.")
 msg("SET PAYOUT LOCATION: LEFT THEN RIGHT.")
 msg("PAYOUT: FINDPATH + DROP DL.")
+msg("DROP PACKET FORMAT UPDATED.")
+msg("PAYOUT WAITS FOR INVENTORY CONFIRMATION.")
 msg("TEST IN PRIVATE WORLD FIRST.")
 msg("F1 = HIDE / SHOW GUI.")
