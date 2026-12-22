@@ -18,9 +18,6 @@ local BJ = {
     bglID = 7188,
     wlID = 242,
 
-    -- INTERNAL VALUE: WL
-    -- 1 DL = 100 WL
-    -- 1 BGL ITEM = 100 DL
     totalBet = 0,
 
     left = {score = 0, centerX = nil},
@@ -244,7 +241,6 @@ end
 
 -- ==================================================
 -- TAX & PAYOUT
--- Tax rounded to nearest 1 DL = 100 WL
 -- ==================================================
 
 local function getTax()
@@ -739,45 +735,45 @@ msg("PAYOUT LEFT / RIGHT LOCATIONS READY.")
 msg("F1 = HIDE / SHOW GUI.")
 
 -- ==================================================
--- AUTO DROP COMMAND
--- /wl <jumlah> = World Lock
--- /d <jumlah>  = Diamond Lock
--- /b <jumlah>  = Blue Gem Lock
--- /bl <jumlah> = Blue Gem Lock
+-- AUTO DROP COMMAND - CPS / PROXY CSN V2.5
 -- ==================================================
 
 local AUTO_DROP_COMMANDS = {
-    wl = 242,
-    d  = 1796,
-    b  = 7188,
-    bl = 7188
+    wl = {id = 242,  name = "World Lock"},
+    d  = {id = 1796, name = "Diamond Lock"},
+    b  = {id = 7188, name = "Blue Gem Lock"},
+    bl = {id = 7188, name = "Blue Gem Lock"}
 }
 
 local function runAutoDrop(command, amount)
-    command = string.lower(command or "")
-    amount = tonumber(amount)
+    local info = AUTO_DROP_COMMANDS[string.lower(command or "")]
+    local count = tonumber(amount)
 
-    if not amount or amount < 1 or amount ~= math.floor(amount) then
-        msg("AUTO DROP: JUMLAH HARUS ANGKA BULAT POSITIF.")
-        return
+    if not info then return false end
+
+    if not count or count < 1 or count ~= math.floor(count) then
+        msg("AUTO DROP: JUMLAH TIDAK VALID.")
+        return true
     end
 
-    local itemID = AUTO_DROP_COMMANDS[command]
-    if not itemID then return end
+    local available = inventoryAmount(info.id)
 
-    local available = inventoryAmount(itemID)
-
-    if available < amount then
-        msg("AUTO DROP GAGAL: INVENTORY " .. available ..
-            ", DIMINTA " .. amount .. ".")
-        return
+    if available < count then
+        msg("AUTO DROP GAGAL: " .. info.name ..
+            " TIDAK CUKUP. PUNYA " .. available .. ".")
+        return true
     end
 
-    if dropItem(itemID, amount) then
-        msg("AUTO DROP: /" .. command .. " " .. amount .. " DIKIRIM.")
+    local sent = dropItem(info.id, count)
+
+    if sent then
+        msg("AUTO DROP REQUEST: " .. count ..
+            " " .. info.name .. ". CEK DROP DI WORLD.")
     else
-        msg("AUTO DROP GAGAL. COBA PERIKSA INVENTORY.")
+        msg("AUTO DROP GAGAL: REQUEST TIDAK TERKIRIM.")
     end
+
+    return true
 end
 
 -- ==================================================
@@ -785,24 +781,30 @@ end
 -- ==================================================
 
 function onsendpacket(type, str)
-    if str == nil then
+    if type(str) ~= "string" then
         return false
     end
 
-    local patterns = {
-        {"/wl (%d+)", "wl"},
-        {"/d (%d+)",  "d"},
-        {"/bl (%d+)", "bl"},
-        {"/b (%d+)",  "b"}
-    }
+    local chat = str:match("|text|([^\r\n]+)") or str
+    chat = chat:match("^%s*(.-)%s*$") or chat
 
-    for _, entry in ipairs(patterns) do
-        local amount = str:match(entry[1])
+    local command, amount = chat:match("/(wl)%s+(%d+)%s*$")
 
-        if amount then
-            runAutoDrop(entry[2], amount)
-            return true
-        end
+    if not command then
+        command, amount = chat:match("/(bl)%s+(%d+)%s*$")
+    end
+
+    if not command then
+        command, amount = chat:match("/(d)%s+(%d+)%s*$")
+    end
+
+    if not command then
+        command, amount = chat:match("/(b)%s+(%d+)%s*$")
+    end
+
+    if command then
+        runAutoDrop(command, amount)
+        return true
     end
 
     return false
