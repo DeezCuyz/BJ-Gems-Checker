@@ -8,6 +8,7 @@
 -- GEMS PUBLIC CHAT - BOTH PLAYERS
 -- NO BLACK BGL
 -- AUTO RESET BOTH SCORES AFTER PAYOUT
+-- MANUAL RESET SCORE BUTTON
 -- ==========================================================
 
 local BJ = {
@@ -283,7 +284,6 @@ end
 
 -- ==========================================================
 -- GEMS PUBLIC BUBBLE CHAT
--- SHOW BOTH PLAYERS IN ONE MESSAGE
 -- ==========================================================
 
 local function sendGemsStatus()
@@ -723,6 +723,22 @@ end
 -- RESET FUNCTIONS
 -- ==========================================================
 
+local function resetScore()
+    BJ.left.score = 0
+    BJ.right.score = 0
+
+    BJ.seen = {}
+    BJ.initialized = false
+
+    BJ.payoutDone = false
+    BJ.payoutBusy = false
+    BJ.payoutStatus = "WAITING"
+
+    msg("LEFT SCORE RESET TO 0.")
+    msg("RIGHT SCORE RESET TO 0.")
+    msg("SCORES RESET MANUALLY.")
+end
+
 local function resetBet()
     BJ.totalBet = 0
 
@@ -930,7 +946,12 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
 
     ImGui.Separator()
 
-    -- RESET SCORE BUTTON REMOVED
+    -- MANUAL RESET SCORE BUTTON
+    if ImGui.Button("RESET SCORE") then
+        resetScore()
+    end
+
+    ImGui.SameLine()
 
     if ImGui.Button("RESET BET") then
         resetBet()
@@ -983,4 +1004,5 @@ msg("/d N = DIAMOND LOCK.")
 msg("/bl N = BLUE GEM LOCK.")
 msg("PLAYER UNDER 21 HAS PRIORITY.")
 msg("AUTO RESET SCORES AFTER PAYOUT.")
+msg("MANUAL RESET SCORE BUTTON READY.")
 msg("F1 = HIDE / SHOW GUI.")
