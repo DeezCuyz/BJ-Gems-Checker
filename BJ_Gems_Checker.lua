@@ -2,6 +2,7 @@
 -- BJ GEMS CHECKER AUTO
 -- BOTHAX CREATIVE PS
 -- AUTO GEMS SCANNER + BLACKJACK
+-- SEPARATE BET & PAYOUT LOCATIONS
 -- AUTO DROP COMMAND
 -- ==================================================
 
@@ -16,18 +17,12 @@ local BJ = {
     dlID = 1796,
     bglID = 7188,
     wlID = 242,
+    bbglID = 11550,
 
     totalBet = 0,
 
-    left = {
-        score = 0,
-        centerX = nil
-    },
-
-    ["right"] = {
-        score = 0,
-        centerX = nil
-    },
+    left = {score = 0, centerX = nil},
+    right = {score = 0, centerX = nil},
 
     betLeft = nil,
     betRight = nil,
@@ -60,9 +55,7 @@ end
 local function getPosition()
     local p = GetLocal()
 
-    if not p or not p.pos then
-        return nil
-    end
+    if not p or not p.pos then return nil end
 
     return {
         x = math.floor(p.pos.x / 32),
@@ -71,16 +64,13 @@ local function getPosition()
 end
 
 local function inArea(x, center)
-    if center == nil then
-        return false
-    end
-
+    if center == nil then return false end
     return x >= center - 1 and x <= center + 1
 end
 
 local function getOwner(x)
     local l = inArea(x, BJ.left.centerX)
-    local r = inArea(x, BJ["right"].centerX)
+    local r = inArea(x, BJ.right.centerX)
 
     if l and r then return nil end
     if l then return "left" end
@@ -96,12 +86,10 @@ end
 local function inventoryAmount(id)
     local inventory = GetInventory()
 
-    if type(inventory) ~= "table" then
-        return 0
-    end
+    if type(inventory) ~= "table" then return 0 end
 
     for _, item in pairs(inventory) do
-        if tonumber(item.id) == id then
+        if tonumber(item.id) == tonumber(id) then
             return tonumber(item.amount) or 0
         end
     end
@@ -162,7 +150,7 @@ local function setLocation(field, label)
         y = p.y
     }
 
-    msg(label .. " LOCATION SAVED.")
+    msg(label .. " LOCATION SAVED: " .. p.x .. "," .. p.y)
 end
 
 local function resetBetLocations()
@@ -189,10 +177,7 @@ local function scanGems()
     if not BJ.autoScan then return end
 
     local objects = GetObjectList()
-
-    if type(objects) ~= "table" then
-        return
-    end
+    if type(objects) ~= "table" then return end
 
     if not BJ.initialized then
         for _, obj in pairs(objects) do
@@ -238,7 +223,7 @@ end
 
 local function result()
     local l = BJ.left.score
-    local r = BJ["right"].score
+    local r = BJ.right.score
 
     local lb = l > BJ.target
     local rb = r > BJ.target
@@ -339,9 +324,9 @@ local function takeBetWorker()
     BJ.takeBusy = false
     BJ.takeStatus = "PICKUP NOT IMPLEMENTED"
 
-    msg("LEFT BET: " .. formatLocks(BJ.takeLeftBefore))
-    msg("RIGHT BET: " .. formatLocks(BJ.takeRightBefore))
-    msg("TOTAL: " .. formatLocks(BJ.totalBet))
+    msg("LEFT BET VALUE: " .. formatLocks(BJ.takeLeftBefore))
+    msg("RIGHT BET VALUE: " .. formatLocks(BJ.takeRightBefore))
+    msg("TOTAL DETECTED: " .. formatLocks(BJ.totalBet))
     msg("DISPLAY BOX INTERACTION REQUIRED.")
 end
 
@@ -375,19 +360,14 @@ local function startTakeBet()
 end
 
 -- ==================================================
--- DROP LOCK FUNCTION
+-- DROP LOCK
 -- ==================================================
 
 local function dropItem(itemID, count)
     count = math.floor(tonumber(count) or 0)
 
-    if count <= 0 then
-        return false
-    end
-
-    if inventoryAmount(itemID) < count then
-        return false
-    end
+    if count <= 0 then return false end
+    if inventoryAmount(itemID) < count then return false end
 
     SendPacket(2,
         "action|dialog_return\n" ..
@@ -416,21 +396,18 @@ local function payoutWorker(side, location, amount)
         math.floor(amount / 10000),
         inventoryAmount(BJ.bglID)
     )
-
     amount = amount - bglCount * 10000
 
     local dlCount = math.min(
         math.floor(amount / 100),
         inventoryAmount(BJ.dlID)
     )
-
     amount = amount - dlCount * 100
 
     local wlCount = math.min(
         amount,
         inventoryAmount(BJ.wlID)
     )
-
     amount = amount - wlCount
 
     if amount > 0 then
@@ -442,37 +419,31 @@ local function payoutWorker(side, location, amount)
 
     if bglCount > 0 then
         BJ.payoutStatus = "DROPPING BGL"
-
         if not dropItem(BJ.bglID, bglCount) then
             BJ.payoutStatus = "BGL DROP FAILED"
             BJ.payoutBusy = false
             return
         end
-
         Sleep(1500)
     end
 
     if dlCount > 0 then
         BJ.payoutStatus = "DROPPING DL"
-
         if not dropItem(BJ.dlID, dlCount) then
             BJ.payoutStatus = "DL DROP FAILED"
             BJ.payoutBusy = false
             return
         end
-
         Sleep(1500)
     end
 
     if wlCount > 0 then
         BJ.payoutStatus = "DROPPING WL"
-
         if not dropItem(BJ.wlID, wlCount) then
             BJ.payoutStatus = "WL DROP FAILED"
             BJ.payoutBusy = false
             return
         end
-
         Sleep(1500)
     end
 
@@ -537,7 +508,7 @@ end
 
 local function resetScore()
     BJ.left.score = 0
-    BJ["right"].score = 0
+    BJ.right.score = 0
     BJ.seen = {}
     BJ.initialized = false
     BJ.payoutDone = false
@@ -556,16 +527,16 @@ end
 
 local function resetArea()
     BJ.left.centerX = nil
-    BJ["right"].centerX = nil
+    BJ.right.centerX = nil
     msg("AREA RESET.")
 end
 
 local function resetAll()
     BJ.left.score = 0
-    BJ["right"].score = 0
+    BJ.right.score = 0
 
     BJ.left.centerX = nil
-    BJ["right"].centerX = nil
+    BJ.right.centerX = nil
 
     BJ.betLeft = nil
     BJ.betRight = nil
@@ -607,7 +578,7 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
 
         ImGui.Text(
             "LEFT: " .. BJ.left.score ..
-            " | RIGHT: " .. BJ["right"].score
+            " | RIGHT: " .. BJ.right.score
         )
 
         ImGui.Separator()
@@ -622,7 +593,7 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
         ImGui.Separator()
 
         ImGui.Text("PLAYER 2 - RIGHT")
-        ImGui.Text("SCORE: " .. BJ["right"].score)
+        ImGui.Text("SCORE: " .. BJ.right.score)
 
         if ImGui.Button("SET RIGHT AREA") then
             setArea("right")
@@ -726,21 +697,10 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
 
         ImGui.Separator()
 
-        if ImGui.Button("RESET SCORE") then
-            resetScore()
-        end
-
-        if ImGui.Button("RESET BET") then
-            resetBet()
-        end
-
-        if ImGui.Button("RESET AREA") then
-            resetArea()
-        end
-
-        if ImGui.Button("RESET ALL") then
-            resetAll()
-        end
+        if ImGui.Button("RESET SCORE") then resetScore() end
+        if ImGui.Button("RESET BET") then resetBet() end
+        if ImGui.Button("RESET AREA") then resetArea() end
+        if ImGui.Button("RESET ALL") then resetAll() end
 
         ImGui.Separator()
 
@@ -767,95 +727,93 @@ end)
 
 -- ==================================================
 -- AUTO DROP COMMAND
+-- Uses the same onsendpacket hook pattern as Proxy CSN
 -- ==================================================
 
 local AUTO_DROP_ITEMS = {
-    wl = 242,
-    d = 1796,
-    b = 7188,
-    bl = 11550
+    wl = {
+        id = 242,
+        name = "WORLD LOCK"
+    },
+
+    d = {
+        id = 1796,
+        name = "DIAMOND LOCK"
+    },
+
+    b = {
+        id = 7188,
+        name = "BLUE GEM LOCK"
+    },
+
+    bl = {
+        id = 11550,
+        name = "BLACK GEM LOCK"
+    }
 }
 
-local autoDropBusy = false
-
-local function autoDropCommand(command, amount)
+local function BJAutoDrop(command, amount)
     command = string.lower(command)
+
+    local item = AUTO_DROP_ITEMS[command]
+
+    if not item then return false end
+
     amount = tonumber(amount)
 
-    if not amount or amount <= 0 then
+    if not amount or amount < 1 then
         msg("INVALID DROP AMOUNT.")
-        return
+        return true
     end
 
-    if amount ~= math.floor(amount) then
-        msg("USE WHOLE NUMBERS ONLY.")
-        return
-    end
+    amount = math.floor(amount)
 
-    local itemID = AUTO_DROP_ITEMS[command]
-
-    if not itemID then
-        return
-    end
-
-    if autoDropBusy then
-        msg("AUTO DROP BUSY.")
-        return
-    end
-
-    local available = inventoryAmount(itemID)
+    local available = inventoryAmount(item.id)
 
     if available < amount then
-        msg("NOT ENOUGH ITEMS. HAVE: " .. available)
-        return
+        msg("NOT ENOUGH " .. item.name ..
+            ". HAVE: " .. available ..
+            " | NEED: " .. amount)
+        return true
     end
 
-    autoDropBusy = true
-
-    local success = dropItem(itemID, amount)
-
-    autoDropBusy = false
+    local success = dropItem(item.id, amount)
 
     if success then
-        msg("AUTO DROP REQUEST SENT: /" ..
-            command .. " " .. amount)
+        msg("DROP SENT: " .. amount .. " " .. item.name)
     else
         msg("DROP FAILED.")
     end
+
+    return true
 end
 
 -- ==================================================
 -- CHAT COMMAND HOOK
 -- ==================================================
 
-AddHook("onsendpacket", "BJ_AUTO_DROP_COMMAND",
-function(packetType, packet)
+AddHook("onsendpacket", "BJ_AUTO_DROP_COMMAND", function(type, str)
 
-    if packetType ~= 2 then
-        return false
-    end
-
-    if type(packet) ~= "string" then
-        return false
-    end
-
-    local chatText = packet:match("text|([^\n]+)")
-
-    if not chatText then
+    if type ~= 2 or type(str) ~= "string" then
         return false
     end
 
     local command, amount =
-        chatText:match("^/(%a+)%s+(%d+)%s*$")
+        str:match("|text|%s*/([%a]+)%s+(%d+)%s*$")
 
     if not command then
+        command, amount =
+            str:match("^/([%a]+)%s+(%d+)%s*$")
+    end
+
+    if not command or not amount then
         return false
     end
 
     command = string.lower(command)
 
     if AUTO_DROP_ITEMS[command] then
-        autoDropCommand(command, amount)
+        BJAutoDrop(command, amount)
         return true
     end
 
@@ -867,6 +825,9 @@ end)
 -- ==================================================
 
 msg("BJ GEMS CHECKER AUTO LOADED.")
-msg("AUTO DROP COMMAND LOADED.")
-msg("COMMANDS: /wl /d /b /bl")
+msg("AUTO GEMS SCANNER READY.")
+msg("BET LEFT / RIGHT LOCATIONS READY.")
+msg("PAYOUT LEFT / RIGHT LOCATIONS READY.")
+msg("AUTO DROP COMMAND READY.")
+msg("/wl amount | /d amount | /b amount | /bl amount")
 msg("F1 = HIDE / SHOW GUI.")
