@@ -1,4 +1,3 @@
-
 -- ==========================================================
 -- BJ GEMS CHECKER AUTO
 -- BOTHAX CREATIVE PS
@@ -947,7 +946,7 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
 
     ImGui.Separator()
 
-    -- RESET SCORE BUTTON ADDED
+    -- RESET SCORE BUTTON
     if ImGui.Button("RESET SCORE") then
         resetScore()
     end
