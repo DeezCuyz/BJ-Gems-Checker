@@ -3,7 +3,6 @@
 -- BJ GEMS CHECKER AUTO
 -- BOTHAX CREATIVE PS
 -- AUTO GEMS SCANNER + BLACKJACK
--- TOTAL GEMS SCANNER - BASELINE ROUND
 -- SEPARATE BET & PAYOUT LOCATIONS
 -- AUTO DROP COMMAND
 -- GEMS PUBLIC CHAT - BOTH PLAYERS
@@ -14,7 +13,6 @@ local BJ = {
     visible = true,
     autoScan = true,
     initialized = false,
-    baselineReady = false,
 
     target = 21,
     gemsID = 112,
@@ -25,19 +23,8 @@ local BJ = {
 
     totalBet = 0,
 
-    left = {
-        score = 0,
-        centerX = nil,
-        baseline = 0,
-        floorTotal = 0
-    },
-
-    right = {
-        score = 0,
-        centerX = nil,
-        baseline = 0,
-        floorTotal = 0
-    },
+    left = {score = 0, centerX = nil},
+    right = {score = 0, centerX = nil},
 
     betLeft = nil,
     betRight = nil,
@@ -54,7 +41,9 @@ local BJ = {
     takeStatus = "WAITING",
 
     takeLeftBefore = 0,
-    takeRightBefore = 0
+    takeRightBefore = 0,
+
+    seen = {}
 }
 
 -- ==========================================================
@@ -144,131 +133,6 @@ local function formatLocks(amount)
 end
 
 -- ==========================================================
--- GEMS SCANNER
--- READ OBJECT POSITION DIRECTLY AS TILE X
--- COUNT TOTAL AMOUNT, NOT OID
--- ==========================================================
-
-local function getFloorGems()
-    local objects = GetObjectList()
-
-    local totals = {
-        left = 0,
-        right = 0
-    }
-
-    if not objects then
-        return totals
-    end
-
-    for _, obj in pairs(objects) do
-        if tonumber(obj.id) == BJ.gemsID and obj.pos then
-
-            local amount = tonumber(obj.amount) or 0
-
-            if amount > 0 then
-
-                -- IMPORTANT:
-                -- OBJECT POS X IS READ DIRECTLY
-                -- DO NOT DIVIDE BY 32 HERE
-
-                local tileX = math.floor(
-                    tonumber(obj.pos.x) or 0
-                )
-
-                local owner = getOwner(tileX)
-
-                if owner then
-                    totals[owner] =
-                        totals[owner] + amount
-                end
-            end
-        end
-    end
-
-    return totals
-end
-
--- ==========================================================
--- BASELINE SYSTEM
--- ==========================================================
-
-local function captureBaseline()
-    if not BJ.left.centerX or not BJ.right.centerX then
-        BJ.baselineReady = false
-        msg("SET BOTH PLAYER AREAS FIRST.")
-        return false
-    end
-
-    local totals = getFloorGems()
-
-    BJ.left.baseline = totals.left
-    BJ.right.baseline = totals.right
-
-    BJ.left.floorTotal = totals.left
-    BJ.right.floorTotal = totals.right
-
-    BJ.left.score = 0
-    BJ.right.score = 0
-
-    BJ.baselineReady = true
-    BJ.initialized = true
-
-    msg("ROUND BASELINE CAPTURED.")
-    msg("LEFT BASELINE: " .. totals.left)
-    msg("RIGHT BASELINE: " .. totals.right)
-
-    return true
-end
-
--- ==========================================================
--- SCAN GEMS
--- SCORE = FLOOR TOTAL - BASELINE
--- ==========================================================
-
-local function scanGems()
-    if not BJ.autoScan then
-        return
-    end
-
-    if not BJ.left.centerX or not BJ.right.centerX then
-        return
-    end
-
-    local totals = getFloorGems()
-
-    if not BJ.baselineReady then
-        BJ.left.baseline = totals.left
-        BJ.right.baseline = totals.right
-
-        BJ.left.floorTotal = totals.left
-        BJ.right.floorTotal = totals.right
-
-        BJ.left.score = 0
-        BJ.right.score = 0
-
-        BJ.baselineReady = true
-        BJ.initialized = true
-
-        msg("GEMS BASELINE READY.")
-        return
-    end
-
-    BJ.left.floorTotal = totals.left
-    BJ.right.floorTotal = totals.right
-
-    BJ.left.score = math.max(
-        0,
-        totals.left - BJ.left.baseline
-    )
-
-    BJ.right.score = math.max(
-        0,
-        totals.right - BJ.right.baseline
-    )
-end
-
--- ==========================================================
 -- AREA SETTINGS
 -- ==========================================================
 
@@ -284,10 +148,6 @@ local function setArea(side)
 
     msg(string.upper(side) ..
         " AREA SET AT X: " .. x)
-
-    if BJ.left.centerX and BJ.right.centerX then
-        captureBaseline()
-    end
 end
 
 local function setLocation(field, label)
@@ -328,6 +188,59 @@ local function resetPayoutLocations()
 end
 
 -- ==========================================================
+-- GEMS SCANNER
+-- ==========================================================
+
+local function scanGems()
+    if not BJ.autoScan then
+        return
+    end
+
+    local objects = GetObjectList()
+
+    if not objects then
+        return
+    end
+
+    if not BJ.initialized then
+        for _, obj in pairs(objects) do
+            if obj.id == BJ.gemsID then
+                BJ.seen[obj.oid] = true
+            end
+        end
+
+        BJ.initialized = true
+        msg("GEMS SCANNER READY.")
+        return
+    end
+
+    for _, obj in pairs(objects) do
+        if obj.id == BJ.gemsID then
+            local oid = obj.oid
+
+            if oid and not BJ.seen[oid] then
+                BJ.seen[oid] = true
+
+                local tileX = math.floor(obj.pos.x / 32)
+                local owner = getOwner(tileX)
+
+                if owner then
+                    local amount = tonumber(obj.amount) or 0
+
+                    BJ[owner].score =
+                        BJ[owner].score + amount
+
+                    msg(string.upper(owner) ..
+                        " + " .. amount ..
+                        " GEMS | TOTAL: " ..
+                        BJ[owner].score)
+                end
+            end
+        end
+    end
+end
+
+-- ==========================================================
 -- BLACKJACK RESULT
 -- PRIORITY: NOT OVER 21
 -- ==========================================================
@@ -340,14 +253,18 @@ local function result()
     local leftOver = leftScore > target
     local rightOver = rightScore > target
 
+    -- LEFT OVER 21, RIGHT NOT OVER 21
     if leftOver and not rightOver then
         return "RIGHT WIN"
     end
 
+    -- RIGHT OVER 21, LEFT NOT OVER 21
     if rightOver and not leftOver then
         return "LEFT WIN"
     end
 
+    -- BOTH NOT OVER 21
+    -- HIGHER SCORE WINS
     if not leftOver and not rightOver then
         if leftScore > rightScore then
             return "LEFT WIN"
@@ -358,6 +275,8 @@ local function result()
         return "DRAW"
     end
 
+    -- BOTH OVER 21
+    -- LOWER SCORE WINS
     if leftScore < rightScore then
         return "LEFT WIN"
     elseif rightScore < leftScore then
@@ -369,6 +288,7 @@ end
 
 -- ==========================================================
 -- GEMS PUBLIC BUBBLE CHAT
+-- SHOW BOTH PLAYERS IN ONE MESSAGE
 -- ==========================================================
 
 local function sendGemsStatus()
@@ -776,15 +696,17 @@ end
 -- ==========================================================
 
 local function resetScore()
-    if not captureBaseline() then
-        return
-    end
+    BJ.left.score = 0
+    BJ.right.score = 0
+
+    BJ.seen = {}
+    BJ.initialized = false
 
     BJ.payoutDone = false
     BJ.payoutBusy = false
     BJ.payoutStatus = "WAITING"
 
-    msg("SCORES RESET. NEW ROUND BASELINE SET.")
+    msg("SCORES RESET.")
 end
 
 local function resetBet()
@@ -804,18 +726,6 @@ local function resetArea()
     BJ.left.centerX = nil
     BJ.right.centerX = nil
 
-    BJ.baselineReady = false
-    BJ.initialized = false
-
-    BJ.left.baseline = 0
-    BJ.right.baseline = 0
-
-    BJ.left.floorTotal = 0
-    BJ.right.floorTotal = 0
-
-    BJ.left.score = 0
-    BJ.right.score = 0
-
     msg("PLAYER AREAS RESET.")
 end
 
@@ -825,15 +735,6 @@ local function resetAll()
 
     BJ.left.centerX = nil
     BJ.right.centerX = nil
-
-    BJ.left.baseline = 0
-    BJ.right.baseline = 0
-
-    BJ.left.floorTotal = 0
-    BJ.right.floorTotal = 0
-
-    BJ.baselineReady = false
-    BJ.initialized = false
 
     BJ.betLeft = nil
     BJ.betRight = nil
@@ -853,6 +754,9 @@ local function resetAll()
 
     BJ.takeLeftBefore = 0
     BJ.takeRightBefore = 0
+
+    BJ.seen = {}
+    BJ.initialized = false
 
     msg("ALL DATA RESET.")
 end
@@ -878,8 +782,6 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
     ImGui.Separator()
 
     ImGui.Text("LEFT SCORE: " .. BJ.left.score)
-    ImGui.Text("LEFT FLOOR: " .. BJ.left.floorTotal)
-    ImGui.Text("LEFT BASELINE: " .. BJ.left.baseline)
 
     if ImGui.Button("SET LEFT AREA") then
         setArea("left")
@@ -893,8 +795,6 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
     ImGui.Separator()
 
     ImGui.Text("RIGHT SCORE: " .. BJ.right.score)
-    ImGui.Text("RIGHT FLOOR: " .. BJ.right.floorTotal)
-    ImGui.Text("RIGHT BASELINE: " .. BJ.right.baseline)
 
     if ImGui.Button("SET RIGHT AREA") then
         setArea("right")
@@ -1063,8 +963,6 @@ end)
 -- ==========================================================
 
 msg("BJ GEMS CHECKER AUTO LOADED.")
-msg("TOTAL GEMS BASELINE SCANNER READY.")
-msg("OBJECT POS X READ DIRECTLY.")
 msg("NO BLACK BGL FEATURES.")
 msg("BET LEFT / RIGHT LOCATIONS READY.")
 msg("PAYOUT LEFT / RIGHT LOCATIONS READY.")
