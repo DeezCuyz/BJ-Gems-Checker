@@ -7,6 +7,7 @@
 -- AUTO DROP COMMAND
 -- GEMS PUBLIC CHAT - BOTH PLAYERS
 -- NO BLACK BGL
+-- AUTO RESET BOTH SCORES AFTER PAYOUT
 -- ==========================================================
 
 local BJ = {
@@ -253,18 +254,14 @@ local function result()
     local leftOver = leftScore > target
     local rightOver = rightScore > target
 
-    -- LEFT OVER 21, RIGHT NOT OVER 21
     if leftOver and not rightOver then
         return "RIGHT WIN"
     end
 
-    -- RIGHT OVER 21, LEFT NOT OVER 21
     if rightOver and not leftOver then
         return "LEFT WIN"
     end
 
-    -- BOTH NOT OVER 21
-    -- HIGHER SCORE WINS
     if not leftOver and not rightOver then
         if leftScore > rightScore then
             return "LEFT WIN"
@@ -275,8 +272,6 @@ local function result()
         return "DRAW"
     end
 
-    -- BOTH OVER 21
-    -- LOWER SCORE WINS
     if leftScore < rightScore then
         return "LEFT WIN"
     elseif rightScore < leftScore then
@@ -572,6 +567,7 @@ end
 
 -- ==========================================================
 -- PAYOUT WORKER
+-- AUTO RESET BOTH SCORES AFTER PAYOUT
 -- ==========================================================
 
 local function payoutWorker(side)
@@ -637,11 +633,22 @@ local function payoutWorker(side)
         Sleep(1500)
     end
 
+    -- AUTO RESET BOTH PLAYER SCORES
+    BJ.left.score = 0
+    BJ.right.score = 0
+
+    -- REINITIALIZE GEMS SCANNER
+    -- EXISTING FLOOR GEMS ARE MARKED AS SEEN
+    BJ.seen = {}
+    BJ.initialized = false
+
     BJ.payoutStatus = "DROP SENT - VERIFY"
     BJ.payoutDone = true
     BJ.payoutBusy = false
 
     msg("PAYOUT DROP REQUEST COMPLETED.")
+    msg("BOTH PLAYER SCORES RESET TO 0.")
+    msg("GEMS SCANNER WILL REINITIALIZE.")
     msg("VERIFY DROPPED LOCKS IN GAME.")
 end
 
@@ -916,11 +923,7 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
 
     ImGui.Separator()
 
-    if ImGui.Button("RESET SCORE") then
-        resetScore()
-    end
-
-    ImGui.SameLine()
+    -- RESET SCORE BUTTON REMOVED
 
     if ImGui.Button("RESET BET") then
         resetBet()
@@ -972,4 +975,5 @@ msg("/wl N = WORLD LOCK.")
 msg("/d N = DIAMOND LOCK.")
 msg("/bl N = BLUE GEM LOCK.")
 msg("PLAYER UNDER 21 HAS PRIORITY.")
+msg("AUTO RESET SCORES AFTER PAYOUT.")
 msg("F1 = HIDE / SHOW GUI.")
