@@ -3,12 +3,14 @@
 -- BJ GEMS CHECKER AUTO
 -- Bothax Creative PS
 -- Automatic Gems Scanner
+-- BET TAX: 5%
 -- ==============================================
 
 local BJ = {
     visible = true,
     autoScan = true,
     initialized = false,
+
     target = 21,
     gemsID = 112,
 
@@ -112,7 +114,7 @@ local function scanGems()
         return
     end
 
-    -- Baseline: abaikan Gems yang sudah ada saat startup.
+    -- Abaikan object yang sudah ada saat startup.
     if not BJ.initialized then
         for _, obj in pairs(objects) do
             if tonumber(obj.id) == BJ.gemsID and obj.oid ~= nil then
@@ -151,8 +153,10 @@ local function scanGems()
                     )
 
                 elseif amount > 0 then
-                    msg("Gems di luar area: X=" .. x ..
-                        " AMOUNT=" .. amount)
+                    msg(
+                        "Gems di luar area: X=" ..
+                        x .. " AMOUNT=" .. amount
+                    )
                 end
             end
         end
@@ -220,7 +224,7 @@ local function resetAll()
 end
 
 -- ==============================================
--- WINNER LOGIC - UPDATED
+-- WINNER LOGIC
 -- ==============================================
 
 local function result()
@@ -237,8 +241,7 @@ local function result()
         return "RIGHT WIN"
     end
 
-    -- Jika keduanya sama-sama belum bust
-    -- atau sama-sama bust, cek jarak ke 21.
+    -- Jika status sama, bandingkan jarak ke 21.
     local leftDistance = math.abs(BJ.target - l)
     local rightDistance = math.abs(BJ.target - r)
 
@@ -251,15 +254,22 @@ local function result()
     return "DRAW"
 end
 
-local function payout(side)
-    local total = BJ.left.bet + BJ.right.bet
-    local tax = math.floor(total * 0.05)
-    local net = total - tax
+-- ==============================================
+-- BET PAYOUT SYSTEM
+-- TAX 5% DARI TOTAL BET
+-- ==============================================
 
-    msg("TOTAL POT: " .. total)
-    msg("TAX 5%: " .. tax)
-    msg("NET: " .. net)
+local function payout(side)
+    local totalBet = BJ.left.bet + BJ.right.bet
+    local tax = math.floor(totalBet * 0.05)
+    local winnerReceives = totalBet - tax
+
+    msg("==========================")
     msg("WINNER: " .. tostring(side))
+    msg("TOTAL BET: " .. totalBet)
+    msg("BET TAX 5%: " .. tax)
+    msg("WINNER RECEIVES: " .. winnerReceives)
+    msg("==========================")
 end
 
 -- ==============================================
@@ -437,4 +447,5 @@ end)
 msg("BJ GEMS CHECKER AUTO LOADED!")
 msg("Set LEFT dan RIGHT area sebelum bermain.")
 msg("Set area dari tile tengah untuk cakupan 3 tile.")
+msg("BET TAX: 5% dari total bet.")
 msg("F1 = HIDE / SHOW GUI.")
