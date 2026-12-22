@@ -3,6 +3,7 @@
 -- BOTHAX CREATIVE PS
 -- AUTO GEMS SCANNER + BLACKJACK
 -- SEPARATE BET & PAYOUT LOCATIONS
+-- AUTO DROP COMMAND
 -- NO BLACK BGL
 -- ==================================================
 
@@ -53,7 +54,6 @@ end
 
 local function getPosition()
     local p = GetLocal()
-
     if not p or not p.pos then return nil end
 
     return {
@@ -111,9 +111,8 @@ local function formatLocks(amount)
     local dl = math.floor(amount / 100)
     local wl = amount % 100
 
-    return bgl .. " BGL + "
-        .. dl .. " DL + "
-        .. wl .. " WL"
+    return bgl .. " BGL + " ..
+        dl .. " DL + " .. wl .. " WL"
 end
 
 -- ==================================================
@@ -144,11 +143,7 @@ local function setLocation(field, label)
         return
     end
 
-    BJ[field] = {
-        x = p.x,
-        y = p.y
-    }
-
+    BJ[field] = {x = p.x, y = p.y}
     msg(label .. " LOCATION SAVED: " .. p.x .. "," .. p.y)
 end
 
@@ -207,9 +202,9 @@ local function scanGems()
                     BJ[owner].score =
                         BJ[owner].score + amount
 
-                    msg(string.upper(owner)
-                        .. " +" .. amount
-                        .. " SCORE: " .. BJ[owner].score)
+                    msg(string.upper(owner) ..
+                        " +" .. amount ..
+                        " SCORE: " .. BJ[owner].score)
                 end
             end
         end
@@ -299,8 +294,8 @@ local function takeBetWorker()
     BJ.takeStatus = "WAITING LEFT INVENTORY"
     Sleep(2000)
 
-    local afterLeft = totalLockValue()
-    BJ.takeLeftBefore = math.max(0, afterLeft - beforeLeft)
+    BJ.takeLeftBefore =
+        math.max(0, totalLockValue() - beforeLeft)
 
     BJ.takeStatus = "GOING RIGHT"
 
@@ -314,8 +309,8 @@ local function takeBetWorker()
     BJ.takeStatus = "WAITING RIGHT INVENTORY"
     Sleep(2000)
 
-    local afterRight = totalLockValue()
-    BJ.takeRightBefore = math.max(0, afterRight - beforeRight)
+    BJ.takeRightBefore =
+        math.max(0, totalLockValue() - beforeRight)
 
     BJ.totalBet = BJ.takeLeftBefore + BJ.takeRightBefore
 
@@ -366,7 +361,10 @@ local function dropItem(itemID, count)
     count = math.floor(tonumber(count) or 0)
 
     if count <= 0 then return false end
-    if inventoryAmount(itemID) < count then return false end
+
+    if inventoryAmount(itemID) < count then
+        return false
+    end
 
     SendPacket(2,
         "action|dialog_return\n" ..
@@ -376,6 +374,60 @@ local function dropItem(itemID, count)
     )
 
     msg("DROP REQUEST: " .. itemID .. " X " .. count)
+    return true
+end
+
+-- ==================================================
+-- NEW: CHAT DROP COMMANDS
+-- /wl 20
+-- /d 5
+-- /b 2
+-- /bl 2
+-- ==================================================
+
+local function processDropCommand(str)
+    if type(str) ~= "string" then
+        return false
+    end
+
+    local chat = str:match("|text|([^\n\r]+)") or str
+    chat = chat:match("^%s*(.-)%s*$")
+
+    local command, countText =
+        chat:match("^/(%a+)%s+(%d+)%s*$")
+
+    if not command then return false end
+
+    command = string.lower(command)
+
+    local items = {
+        wl = {id = BJ.wlID, name = "WORLD LOCK"},
+        d  = {id = BJ.dlID, name = "DIAMOND LOCK"},
+        b  = {id = BJ.bglID, name = "BLUE GEM LOCK"},
+        bl = {id = BJ.bglID, name = "BLUE GEM LOCK"}
+    }
+
+    local item = items[command]
+    if not item then return false end
+
+    local count = tonumber(countText)
+
+    if not count or count < 1 then
+        msg("INVALID DROP AMOUNT.")
+        return true
+    end
+
+    if inventoryAmount(item.id) < count then
+        msg("NOT ENOUGH " .. item.name .. ".")
+        return true
+    end
+
+    if dropItem(item.id, count) then
+        msg("SUCCESS: " .. count .. " " .. item.name)
+    else
+        msg("DROP FAILED.")
+    end
+
     return true
 end
 
@@ -418,31 +470,37 @@ local function payoutWorker(side, location, amount)
 
     if bglCount > 0 then
         BJ.payoutStatus = "DROPPING BGL"
+
         if not dropItem(BJ.bglID, bglCount) then
             BJ.payoutStatus = "BGL DROP FAILED"
             BJ.payoutBusy = false
             return
         end
+
         Sleep(1500)
     end
 
     if dlCount > 0 then
         BJ.payoutStatus = "DROPPING DL"
+
         if not dropItem(BJ.dlID, dlCount) then
             BJ.payoutStatus = "DL DROP FAILED"
             BJ.payoutBusy = false
             return
         end
+
         Sleep(1500)
     end
 
     if wlCount > 0 then
         BJ.payoutStatus = "DROPPING WL"
+
         if not dropItem(BJ.wlID, wlCount) then
             BJ.payoutStatus = "WL DROP FAILED"
             BJ.payoutBusy = false
             return
         end
+
         Sleep(1500)
     end
 
@@ -486,8 +544,6 @@ local function startPayout(side)
         return
     end
 
-    local amount = getPayout()
-
     if type(RunThread) ~= "function" then
         msg("RUNTHREAD NOT AVAILABLE.")
         return
@@ -497,7 +553,7 @@ local function startPayout(side)
     BJ.payoutStatus = "STARTING"
 
     RunThread(function()
-        payoutWorker(side, location, amount)
+        payoutWorker(side, location, getPayout())
     end)
 end
 
@@ -672,15 +728,11 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
             startTakeBet()
         end
 
-        ImGui.Text(
-            "LEFT DETECTED: " ..
-            formatLocks(BJ.takeLeftBefore)
-        )
+        ImGui.Text("LEFT DETECTED: " ..
+            formatLocks(BJ.takeLeftBefore))
 
-        ImGui.Text(
-            "RIGHT DETECTED: " ..
-            formatLocks(BJ.takeRightBefore)
-        )
+        ImGui.Text("RIGHT DETECTED: " ..
+            formatLocks(BJ.takeRightBefore))
 
         ImGui.Separator()
 
@@ -725,179 +777,28 @@ AddHook("input", "BJ_GEMS_F1", function(key)
 end)
 
 -- ==================================================
+-- CHAT HOOK INTEGRATION
+-- ==================================================
+-- Integrate processDropCommand(str) into the existing
+-- outgoing chat packet callback supported by your client.
+--
+-- Example inside that existing callback:
+--
+-- if processDropCommand(str) then
+--     return true
+-- end
+--
+-- Do not add a second outgoing packet hook unless the
+-- Bothax API explicitly requires it.
+
+-- ==================================================
 -- START
 -- ==================================================
 
 msg("BJ GEMS CHECKER AUTO LOADED.")
+msg("AUTO DROP COMMANDS READY WHEN CHAT HOOK IS CONNECTED.")
+msg("COMMAND: /wl AMOUNT | /d AMOUNT | /b AMOUNT | /bl AMOUNT")
 msg("NO BLACK BGL FEATURES.")
 msg("BET LEFT / RIGHT LOCATIONS READY.")
 msg("PAYOUT LEFT / RIGHT LOCATIONS READY.")
 msg("F1 = HIDE / SHOW GUI.")
-
--- ==================================================
--- AUTO DROP COMMAND - CPS / PROXY CSN V2.5
--- ==================================================
-
-local AUTO_DROP_COMMANDS = {
-    wl = {id = 242,  name = "World Lock"},
-    d  = {id = 1796, name = "Diamond Lock"},
-    b  = {id = 7188, name = "Blue Gem Lock"},
-    bl = {id = 7188, name = "Blue Gem Lock"}
-}
-
-local function runAutoDrop(command, amount)
-    local info = AUTO_DROP_COMMANDS[string.lower(command or "")]
-    local count = tonumber(amount)
-
-    if not info then return false end
-
-    if not count or count < 1 or count ~= math.floor(count) then
-        msg("AUTO DROP: JUMLAH TIDAK VALID.")
-        return true
-    end
-
-    local available = inventoryAmount(info.id)
-
-    if available < count then
-        msg("AUTO DROP GAGAL: " .. info.name ..
-            " TIDAK CUKUP. PUNYA " .. available .. ".")
-        return true
-    end
-
-    local sent = dropItem(info.id, count)
-
-    if sent then
-        msg("AUTO DROP REQUEST: " .. count ..
-            " " .. info.name .. ". CEK DROP DI WORLD.")
-    else
-        msg("AUTO DROP GAGAL: REQUEST TIDAK TERKIRIM.")
-    end
-
-    return true
-end
-
--- ==================================================
--- ON SEND PACKET
--- ==================================================
-
-function onsendpacket(type, str)
-    if type(str) ~= "string" then
-        return false
-    end
-
-    local chat = str:match("|text|([^\r\n]+)") or str
-    chat = chat:match("^%s*(.-)%s*$") or chat
-
-    local command, amount = chat:match("/(wl)%s+(%d+)%s*$")
-
-    if not command then
-        command, amount = chat:match("/(bl)%s+(%d+)%s*$")
-    end
-
-    if not command then
-        command, amount = chat:match("/(d)%s+(%d+)%s*$")
-    end
-
-    if not command then
-        command, amount = chat:match("/(b)%s+(%d+)%s*$")
-    end
-
-    if command then
-        runAutoDrop(command, amount)
-        return true
-    end
-
-    return false
-end
-
-msg("AUTO DROP COMMAND LOADED: /wl /d /b /bl.")
--- ==================================================
--- AUTO DROP COMMAND + DEBUG
--- ==================================================
-
-local AUTO_DROP_COMMANDS = {
-    wl = {id = 242, name = "World Lock"},
-    d  = {id = 1796, name = "Diamond Lock"},
-    b  = {id = 7188, name = "Blue Gem Lock"},
-    bl = {id = 7188, name = "Blue Gem Lock"}
-}
-
-local function runAutoDrop(command, amount)
-    local info = AUTO_DROP_COMMANDS[command]
-    local count = tonumber(amount)
-
-    if not info then return false end
-
-    if not count or count < 1 then
-        LogToConsole("`4[DROP] Jumlah tidak valid!")
-        return true
-    end
-
-    local available = inventoryAmount(info.id)
-
-    if available < count then
-        LogToConsole("`4[DROP] Lock tidak cukup!")
-        return true
-    end
-
-    SendPacket(2,
-        "action|dialog_return\n" ..
-        "dialog_name|drop\n" ..
-        "item_drop|" .. info.id .. "|\n" ..
-        "item_count|" .. count
-    )
-
-    LogToConsole(
-        "`2[DROP] Request: `#" ..
-        count .. " " .. info.name
-    )
-
-    return true
-end
-
--- ==================================================
--- DEBUG PACKET HANDLER
--- ==================================================
-
-function onsendpacket(type, str)
-
-    -- DEBUG: cek apakah handler terpanggil
-    LogToConsole(
-        "`2[DEBUG] ONSENDPACKET AKTIF: `w" ..
-        tostring(str)
-    )
-
-    if type(str) ~= "string" then
-        return false
-    end
-
-    local chat = str:match("|text|([^\r\n]+)") or str
-
-    chat = chat:match("^%s*(.-)%s*$") or chat
-
-    local command, amount
-
-    command, amount = chat:match("/(wl)%s+(%d+)%s*$")
-
-    if not command then
-        command, amount = chat:match("/(bl)%s+(%d+)%s*$")
-    end
-
-    if not command then
-        command, amount = chat:match("/(d)%s+(%d+)%s*$")
-    end
-
-    if not command then
-        command, amount = chat:match("/(b)%s+(%d+)%s*$")
-    end
-
-    if command then
-        runAutoDrop(command, amount)
-        return true
-    end
-
-    return false
-end
-
-LogToConsole("`2[BJ] AUTO DROP DEBUG LOADED.")
-LogToConsole("`9Commands: /wl /d /b /bl")
