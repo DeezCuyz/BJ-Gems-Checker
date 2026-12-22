@@ -3,8 +3,8 @@
 -- BJ GEMS CHECKER AUTO
 -- BOTHAX CREATIVE PS
 -- AUTO GEMS SCANNER + BLACKJACK
--- BET DL / BGL
--- TAX 5%
+-- BET: +1 DL / +10 DL / +1 BGL
+-- TAX: 5% (ROUNDING)
 -- AUTO FINDPATH + DROP DL / BGL
 -- ==================================================
 
@@ -236,21 +236,31 @@ local function result()
 end
 
 -- ==================================================
--- BET
+-- BET SYSTEM
+-- ALL VALUES STORED AS DL
+-- 1 BGL = 100 DL
 -- ==================================================
 
 local function addDL()
     BJ.totalBet = BJ.totalBet + 1
-    msg("BET +1 DL")
+    msg("BET +1 DL | TOTAL: " .. formatLocks(BJ.totalBet))
+end
+
+local function add10DL()
+    BJ.totalBet = BJ.totalBet + 10
+    msg("BET +10 DL | TOTAL: " .. formatLocks(BJ.totalBet))
 end
 
 local function addBGL()
     BJ.totalBet = BJ.totalBet + 100
-    msg("BET +1 BGL")
+    msg("BET +1 BGL | TOTAL: " .. formatLocks(BJ.totalBet))
 end
 
+-- Tax dibulatkan ke DL terdekat.
+-- Contoh: 10 DL x 5% = 0.5 DL -> 1 DL.
+
 local function getTax()
-    return math.floor(BJ.totalBet * 0.05)
+    return math.floor(BJ.totalBet * 0.05 + 0.5)
 end
 
 local function getPayout()
@@ -259,7 +269,6 @@ end
 
 -- ==================================================
 -- DROP FUNCTION
--- Based on CreativePS community example
 -- ==================================================
 
 local function dropItem(x, y, itemID, count)
@@ -281,17 +290,9 @@ local function dropItem(x, y, itemID, count)
         return false
     end
 
-    -- Check nearby tile if GetTiles is available.
     local direction = nil
 
     if type(GetTiles) == "function" then
-        local tile = GetTiles(x, y)
-
-        if tile and tile.collidable then
-            msg("DROP ERROR: TARGET TILE BLOCKED.")
-            return false
-        end
-
         local right = GetTiles(x + 1, y)
         local left = GetTiles(x - 1, y)
 
@@ -301,7 +302,6 @@ local function dropItem(x, y, itemID, count)
             direction = -1
         end
     else
-        -- Fallback: use adjacent tile to the right.
         direction = 1
     end
 
@@ -310,7 +310,6 @@ local function dropItem(x, y, itemID, count)
         return false
     end
 
-    -- Touch adjacent tile to establish drop position.
     local raw = {
         type = 0,
         x = (x + direction) * 32,
@@ -322,7 +321,6 @@ local function dropItem(x, y, itemID, count)
 
     Sleep(300)
 
-    -- Actual drop dialog packet.
     local packet =
         "action|dialog_return\n" ..
         " dialog_name|drop\n" ..
@@ -359,7 +357,6 @@ local function payoutWorker(side, location, payoutAmount)
         return
     end
 
-    -- Wait until player reaches saved position.
     local reached = false
 
     for i = 1, 100 do
@@ -384,7 +381,6 @@ local function payoutWorker(side, location, payoutAmount)
 
     msg("PLAYER REACHED PAYOUT LOCATION.")
 
-    -- Convert payout value into BGL + DL.
     local availableBGL = inventoryAmount(BJ.bglID)
     local availableDL = inventoryAmount(BJ.dlID)
 
@@ -407,7 +403,6 @@ local function payoutWorker(side, location, payoutAmount)
     msg("PAYOUT BGL: " .. bglCount)
     msg("PAYOUT DL: " .. dlCount)
 
-    -- Drop BGL first.
     if bglCount > 0 then
         msg("DROPPING BGL...")
 
@@ -427,7 +422,6 @@ local function payoutWorker(side, location, payoutAmount)
         Sleep(1000)
     end
 
-    -- Drop DL remainder.
     if dlCount > 0 then
         msg("DROPPING DL...")
 
@@ -447,7 +441,6 @@ local function payoutWorker(side, location, payoutAmount)
         Sleep(1000)
     end
 
-    -- Verify inventory changes.
     local afterBGL = inventoryAmount(BJ.bglID)
     local afterDL = inventoryAmount(BJ.dlID)
 
@@ -597,6 +590,7 @@ end
 
 -- ==================================================
 -- GUI
+-- RESULT IS AT THE TOP
 -- ==================================================
 
 AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
@@ -607,7 +601,16 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
 
     if ImGui.Begin("BJ GEMS CHECKER AUTO") then
 
-        ImGui.Text("AUTOMATIC GEMS TRACKER")
+        -- RESULT PALING ATAS
+        ImGui.Text("==============================")
+        ImGui.Text("BLACKJACK RESULT")
+        ImGui.Text(result())
+        ImGui.Text(
+            "LEFT: " .. BJ.left.score ..
+            " | RIGHT: " .. BJ.right.score
+        )
+        ImGui.Text("==============================")
+
         ImGui.Separator()
 
         ImGui.Text("PLAYER 1 - LEFT")
@@ -643,10 +646,6 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
         if ImGui.Button("SET RIGHT AREA") then
             setArea("right")
         end
-
-        ImGui.Separator()
-
-        ImGui.Text("RESULT: " .. result())
 
         ImGui.Separator()
 
@@ -688,6 +687,10 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
 
         if ImGui.Button("+1 DL") then
             addDL()
+        end
+
+        if ImGui.Button("+10 DL") then
+            add10DL()
         end
 
         if ImGui.Button("+1 BGL") then
@@ -739,7 +742,7 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
 end)
 
 -- ==================================================
--- F1
+-- F1 HIDE / SHOW
 -- ==================================================
 
 AddHook("input", "BJ_GEMS_F1", function(key)
@@ -757,8 +760,8 @@ end)
 
 msg("BJ GEMS CHECKER AUTO LOADED.")
 msg("GEMS SCANNER ACTIVE.")
-msg("BET DL/BGL ACTIVE.")
-msg("TAX 5% ACTIVE.")
-msg("PAYOUT DL + BGL ACTIVE.")
-msg("PAYOUT RUNS IN RUNTHREAD.")
+msg("BET BUTTONS: +1 DL / +10 DL / +1 BGL.")
+msg("TAX 5% ROUNDING ACTIVE.")
+msg("RESULT UI MOVED TO TOP.")
+msg("PAYOUT DL/BGL ACTIVE.")
 msg("F1 = HIDE / SHOW GUI.")
