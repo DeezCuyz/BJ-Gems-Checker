@@ -1,11 +1,10 @@
-
 -- ==================================================
 -- BJ GEMS CHECKER AUTO
 -- BOTHAX CREATIVE PS
 -- AUTO GEMS SCANNER + BLACKJACK
 -- SEPARATE BET & PAYOUT LOCATIONS
 -- AUTO DROP COMMAND
--- GEMS PUBLIC CHAT
+-- GEMS PUBLIC CHAT + WINNER STATUS
 -- NO BLACK BGL
 -- ==================================================
 
@@ -221,23 +220,23 @@ end
 
 -- ==================================================
 -- BLACKJACK RESULT
+-- CLOSEST TO 21 ALWAYS WINS
 -- ==================================================
 
 local function result()
     local l = BJ.left.score
     local r = BJ.right.score
 
-    local lb = l > BJ.target
-    local rb = r > BJ.target
-
-    if not lb and rb then return "LEFT WIN" end
-    if lb and not rb then return "RIGHT WIN" end
-
     local ld = math.abs(BJ.target - l)
     local rd = math.abs(BJ.target - r)
 
-    if ld < rd then return "LEFT WIN" end
-    if rd < ld then return "RIGHT WIN" end
+    if ld < rd then
+        return "LEFT WIN"
+    end
+
+    if rd < ld then
+        return "RIGHT WIN"
+    end
 
     return "DRAW"
 end
@@ -255,23 +254,41 @@ local function getPayout()
 end
 
 -- ==================================================
--- GEMS PUBLIC CHAT
--- BASED ON PLAYER RECEIVED SCORE
+-- GEMS PUBLIC CHAT + WINNER STATUS
 -- ==================================================
 
 local function sendGemsStatus()
     local leftGems = BJ.left.score
     local rightGems = BJ.right.score
 
+    local winner = result()
+
+    local leftStatus
+    local rightStatus
+
+    if winner == "LEFT WIN" then
+        leftStatus = "WIN"
+        rightStatus = "LOSE"
+
+    elseif winner == "RIGHT WIN" then
+        leftStatus = "LOSE"
+        rightStatus = "WIN"
+
+    else
+        leftStatus = "DRAW"
+        rightStatus = "DRAW"
+    end
+
     local chatMessage =
-        "LEFT (" .. leftGems .. ") | RIGHT (" .. rightGems .. ")"
+        "LEFT (" .. leftGems .. ") " .. leftStatus ..
+        " | RIGHT (" .. rightGems .. ") " .. rightStatus
 
     SendPacket(2,
         "action|input\n" ..
         "|text|" .. chatMessage
     )
 
-    msg("PLAYER GEMS SCORE SENT.")
+    msg("GEMS RESULT SENT: " .. chatMessage)
 end
 
 -- ==================================================
