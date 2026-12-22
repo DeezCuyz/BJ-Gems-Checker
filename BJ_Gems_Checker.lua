@@ -4,7 +4,7 @@
 -- BOTHAX CREATIVE PS
 -- AUTO GEMS SCANNER + BLACKJACK
 -- SEPARATE BET & PAYOUT LOCATIONS
--- AUTO DROP CHAT COMMAND
+-- AUTO DROP COMMAND
 -- NO BLACK BGL
 -- ==================================================
 
@@ -243,7 +243,6 @@ end
 
 -- ==================================================
 -- TAX & PAYOUT
--- Tax rounded to nearest 1 DL = 100 WL
 -- ==================================================
 
 local function getTax()
@@ -383,20 +382,20 @@ local function dropItem(itemID, count)
 end
 
 -- ==================================================
--- AUTO DROP CHAT COMMAND
--- /wl 10 = 10 WORLD LOCK
--- /d 5    = 5 DIAMOND LOCK
--- /b 2    = 2 BLUE GEM LOCK
--- /bl 2   = 2 BLUE GEM LOCK
+-- AUTO DROP COMMAND
+-- /wl 10 = WORLD LOCK
+-- /d 5    = DIAMOND LOCK
+-- /b 2    = BLUE GEM LOCK
+-- /bl 2   = BLUE GEM LOCK
 -- ==================================================
 
-local function processDropCommand(packet)
-    if type(packet) ~= "string" then
+local function processDropCommand(commandText)
+    if type(commandText) ~= "string" then
         return false
     end
 
-    local command, count = packet:match(
-        "action|input\n|text|(/%a+)%s+(%d+)"
+    local command, count = commandText:match(
+        "^%s*(/%a+)%s+(%d+)%s*$"
     )
 
     if not command or not count then
@@ -425,7 +424,7 @@ local function processDropCommand(packet)
         return false
     end
 
-    if not count or count <= 0 then
+    if count <= 0 then
         msg("INVALID DROP AMOUNT.")
         return true
     end
@@ -439,19 +438,26 @@ local function processDropCommand(packet)
     end
 
     msg("AUTO DROP: " .. itemName .. " X " .. count)
-
     dropItem(itemID, count)
 
     return true
 end
 
 -- ==================================================
--- AUTO DROP COMMAND HOOK
+-- AUTO DROP HOOK
 -- ==================================================
 
 AddHook("onsendpacket", "BJ_AUTO_DROP_COMMAND", function(type, packet)
 
-    if processDropCommand(packet) then
+    if type ~= 2 or type(packet) ~= "string" then
+        return false
+    end
+
+    local commandText = packet:match(
+        "action|input\n|text|([^\n]+)"
+    )
+
+    if commandText and processDropCommand(commandText) then
         return true
     end
 
