@@ -3,6 +3,7 @@
 -- BJ GEMS CHECKER AUTO
 -- Bothax Creative PS
 -- Automatic Gems Scanner
+-- TOTAL BET SYSTEM
 -- BET TAX: 5%
 -- ==============================================
 
@@ -14,15 +15,15 @@ local BJ = {
     target = 21,
     gemsID = 112,
 
+    totalBet = 0,
+
     left = {
         score = 0,
-        bet = 0,
         centerX = nil
     },
 
     right = {
         score = 0,
-        bet = 0,
         centerX = nil
     },
 
@@ -167,26 +168,10 @@ end
 -- GAME FUNCTIONS
 -- ==============================================
 
-local function addManual(side, amount)
-    amount = tonumber(amount)
-
-    if (side ~= "left" and side ~= "right")
-    or not amount or amount <= 0 then
-        return
-    end
-
-    BJ[side].score = BJ[side].score + amount
-
-    msg(
-        string.upper(side) ..
-        " MANUAL +" .. amount ..
-        " | SCORE: " .. BJ[side].score
-    )
-end
-
 local function resetScore()
     BJ.left.score = 0
     BJ.right.score = 0
+
     BJ.seen = {}
     BJ.initialized = false
 
@@ -194,10 +179,8 @@ local function resetScore()
 end
 
 local function resetBets()
-    BJ.left.bet = 0
-    BJ.right.bet = 0
-
-    msg("Bet berhasil di-reset.")
+    BJ.totalBet = 0
+    msg("Total bet berhasil di-reset.")
 end
 
 local function resetAreas()
@@ -211,8 +194,7 @@ local function resetAll()
     BJ.left.score = 0
     BJ.right.score = 0
 
-    BJ.left.bet = 0
-    BJ.right.bet = 0
+    BJ.totalBet = 0
 
     BJ.left.centerX = nil
     BJ.right.centerX = nil
@@ -237,6 +219,7 @@ local function result()
     -- Pemain yang belum melewati 21 diprioritaskan.
     if not leftBust and rightBust then
         return "LEFT WIN"
+
     elseif leftBust and not rightBust then
         return "RIGHT WIN"
     end
@@ -247,6 +230,7 @@ local function result()
 
     if leftDistance < rightDistance then
         return "LEFT WIN"
+
     elseif rightDistance < leftDistance then
         return "RIGHT WIN"
     end
@@ -255,20 +239,32 @@ local function result()
 end
 
 -- ==============================================
--- BET PAYOUT SYSTEM
--- TAX 5% DARI TOTAL BET
+-- TOTAL BET SYSTEM
 -- ==============================================
 
+local function addTotalBet(amount)
+    BJ.totalBet = BJ.totalBet + amount
+
+    msg("TOTAL BET: " .. BJ.totalBet)
+end
+
+local function getTax()
+    return math.floor(BJ.totalBet * 0.05)
+end
+
+local function getWinnerReceives()
+    return BJ.totalBet - getTax()
+end
+
 local function payout(side)
-    local totalBet = BJ.left.bet + BJ.right.bet
-    local tax = math.floor(totalBet * 0.05)
-    local winnerReceives = totalBet - tax
+    local tax = getTax()
+    local receives = getWinnerReceives()
 
     msg("==========================")
     msg("WINNER: " .. tostring(side))
-    msg("TOTAL BET: " .. totalBet)
+    msg("TOTAL BET: " .. BJ.totalBet)
     msg("BET TAX 5%: " .. tax)
-    msg("WINNER RECEIVES: " .. winnerReceives)
+    msg("WINNER RECEIVES: " .. receives)
     msg("==========================")
 end
 
@@ -323,18 +319,6 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
             setArea("left")
         end
 
-        if ImGui.Button("LEFT +1") then
-            addManual("left", 1)
-        end
-
-        if ImGui.Button("LEFT +5") then
-            addManual("left", 5)
-        end
-
-        if ImGui.Button("LEFT +10") then
-            addManual("left", 10)
-        end
-
         ImGui.Separator()
 
         ImGui.Text("PLAYER 2 - RIGHT")
@@ -355,18 +339,6 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
             setArea("right")
         end
 
-        if ImGui.Button("RIGHT +1") then
-            addManual("right", 1)
-        end
-
-        if ImGui.Button("RIGHT +5") then
-            addManual("right", 5)
-        end
-
-        if ImGui.Button("RIGHT +10") then
-            addManual("right", 10)
-        end
-
         ImGui.Separator()
 
         ImGui.Text("BLACKJACK TARGET: 21")
@@ -378,18 +350,16 @@ AddHook("draw", "BJ_GEMS_CHECKER_AUTO", function()
 
         ImGui.Separator()
 
+        -- TOTAL BET
         ImGui.Text("BET SETTINGS")
 
-        if ImGui.Button("LEFT BET +100") then
-            BJ.left.bet = BJ.left.bet + 100
+        if ImGui.Button("TOTAL BET +100") then
+            addTotalBet(100)
         end
 
-        if ImGui.Button("RIGHT BET +100") then
-            BJ.right.bet = BJ.right.bet + 100
-        end
-
-        ImGui.Text("LEFT BET: " .. BJ.left.bet)
-        ImGui.Text("RIGHT BET: " .. BJ.right.bet)
+        ImGui.Text("TOTAL BET: " .. BJ.totalBet)
+        ImGui.Text("TAX 5%: " .. getTax())
+        ImGui.Text("WINNER RECEIVES: " .. getWinnerReceives())
 
         if ImGui.Button("PAYOUT LEFT") then
             payout("LEFT")
@@ -447,5 +417,6 @@ end)
 msg("BJ GEMS CHECKER AUTO LOADED!")
 msg("Set LEFT dan RIGHT area sebelum bermain.")
 msg("Set area dari tile tengah untuk cakupan 3 tile.")
-msg("BET TAX: 5% dari total bet.")
+msg("TOTAL BET SYSTEM ACTIVE.")
+msg("BET TAX: 5%.")
 msg("F1 = HIDE / SHOW GUI.")
