@@ -7,8 +7,7 @@
 -- TAX: 5%
 -- DUAL PAYOUT LOCATION
 -- PAYOUT: FINDPATH + DROP DL
--- DROP PACKET FORMAT FIX
--- INVENTORY PAYOUT CONFIRMATION
+-- FINDPATH YIELD FIX
 -- ==============================================
 
 local BJ = {
@@ -401,18 +400,15 @@ local function startPayout(side)
     msg("MENJALANKAN FINDPATH...")
     msg("==========================")
 
-    local ok, pathResult = pcall(
-        FindPath,
+    -- PERBAIKAN:
+    -- FindPath TIDAK DIBUNGKUS DENGAN pcall.
+    -- pcall dapat menyebabkan yield across C-call boundary.
+
+    local pathResult = FindPath(
         location.x,
         location.y,
         100
     )
-
-    if not ok then
-        BJ.payoutPending = nil
-        msg("ERROR FINDPATH: " .. tostring(pathResult))
-        return
-    end
 
     if pathResult == false then
         BJ.payoutPending = nil
@@ -426,12 +422,11 @@ end
 
 -- ==============================================
 -- PAYOUT PROCESS
--- DROP PACKET FORMAT FIX
 -- ==============================================
 
 local function processPayout()
 
-    -- CEK KONFIRMASI INVENTORY SETELAH DROP
+    -- CHECK INVENTORY CONFIRMATION
     if BJ.payoutAwaiting then
         BJ.payoutWaitFrames = BJ.payoutWaitFrames + 1
 
@@ -455,7 +450,7 @@ local function processPayout()
 
             msg("DROP BELUM TERKONFIRMASI.")
             msg("INVENTORY DL TIDAK BERKURANG.")
-            msg("PERIKSA POSISI DAN COBA LAGI.")
+            msg("PERIKSA DIALOG DROP.")
         end
 
         return
@@ -504,8 +499,6 @@ local function processPayout()
     msg("POSISI TUJUAN TERCAPAI.")
     msg("MENGIRIM DROP DIALOG DL...")
 
-    -- FORMAT PACKET DIPERBAIKI:
-    -- ADA SPASI SEBELUM SETIAP FIELD DIALOG
     local packet =
         "action|dialog_return\n" ..
         " dialog_name|drop\n" ..
@@ -524,7 +517,6 @@ local function processPayout()
         return
     end
 
-    -- Tunggu inventory berubah sebelum status berhasil.
     BJ.payoutAwaiting = {
         beforeDL = available,
         amount = pending.amount,
@@ -806,7 +798,7 @@ msg("BET BUTTONS: +1 DL / +1 BGL.")
 msg("BET TAX: 5%.")
 msg("SET PAYOUT LOCATION: LEFT THEN RIGHT.")
 msg("PAYOUT: FINDPATH + DROP DL.")
-msg("DROP PACKET FORMAT UPDATED.")
+msg("FINDPATH PCALL REMOVED.")
 msg("PAYOUT WAITS FOR INVENTORY CONFIRMATION.")
 msg("TEST IN PRIVATE WORLD FIRST.")
 msg("F1 = HIDE / SHOW GUI.")
